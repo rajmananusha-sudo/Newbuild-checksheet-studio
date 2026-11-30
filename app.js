@@ -738,6 +738,14 @@
         </div>
       `;
     }
+    if (type === "textarea") {
+      return `
+        <div class="field-control">
+          <label for="meta-${escapeAttr(field.id)}">${escapeHtml(field.label)}${field.required ? " *" : ""}</label>
+          <textarea id="meta-${escapeAttr(field.id)}" data-meta="${escapeAttr(field.id)}" ${required} ${readOnly}>${escapeHtml(value)}</textarea>
+        </div>
+      `;
+    }
     return `
       <div class="field-control">
         <label for="meta-${escapeAttr(field.id)}">${escapeHtml(field.label)}${

@@ -268,6 +268,121 @@
         requirement: `Attach the curing photograph for Day ${index + 1}.`,
         limit: 1
       }))
+    },
+    {
+      id: "tpl-site-kickoff-form-indus-infra-uganda",
+      name: "Site Kick Off Form Indus Infra Uganda Limited",
+      revision: "Draft 18.10.2026",
+      source: "Site Kick Off Form Indus Infra Uganda Limited_Draft_18.10.2026.docx",
+      siteFieldsMode: "exact",
+      photoLimit: 1,
+      siteFields: [
+        { id: "kickoff_date", label: "Date of Site Kick Off", type: "date" },
+        { id: "indus_site_id", label: "Indus Site ID", type: "text" },
+        { id: "airtel_site_id", label: "Airtel Site ID", type: "text" },
+        { id: "site_name", label: "Site Name", type: "text" },
+        { id: "vendor_name", label: "Vendor Name", type: "text" },
+        { id: "site_type", label: "Site Type (GF/RT)", type: "select", options: ["GF", "RT"] },
+        { id: "approved_sp_latitude", label: "Approved SP Latitude", type: "text" },
+        { id: "approved_sp_longitude", label: "Approved SP Longitude", type: "text" },
+        { id: "actual_site_latitude", label: "Actual Site Latitude", type: "text" },
+        { id: "actual_site_longitude", label: "Actual Site Longitude", type: "text" },
+        { id: "site_location_correct", label: "Site Location Correct: GPS aligned with Drawings and SP?", type: "select", options: ["Yes", "No"] },
+        { id: "leased_space", label: "Leased Space", type: "text" },
+        { id: "vendor_representative_name", label: "Vendor Representative Name", type: "text" },
+        { id: "vendor_representative_contact", label: "Vendor Representative Contact", type: "tel" },
+        { id: "indus_representative_name", label: "Indus Representative Name", type: "text" },
+        { id: "indus_representative_contact", label: "Indus Representative Contact", type: "tel" },
+        { id: "ppe_sets", label: "PPE for Site Activities (Number of Sets)", type: "number" },
+        { id: "general_site_comments", label: "General Site Comments", type: "textarea" }
+      ],
+      sections: [
+        {
+          id: "constructability",
+          title: "Constructability",
+          items: makeItems([
+            ["constructability-approved-drawings", "Approved Construction Drawings (CDs):", ""],
+            ["constructability-geotechnical-report", "Geotechnical Report / Soil Test Report:", ""],
+            ["constructability-boundaries-orientation", "Site Boundaries and Orientation per CDs:", ""],
+            ["constructability-setbacks-easements", "Setbacks and easements per CDs:", ""],
+            ["constructability-no-modifications", "Site can be constructed as shown on the CDs without Modifications:", ""],
+            ["constructability-establishment-sketch", "Site Establishment Sketch:", ""],
+            ["constructability-land-surveyor", "Land Surveyor required:", ""],
+            ["constructability-comments", "Constructability Comments:", ""]
+          ], "Details / Comments", ["Pending", "OK", "Not OK", "N/A"])
+        },
+        {
+          id: "documents-verification",
+          title: "Documents Verification",
+          items: makeItems([
+            ["documents-approved-sp", "Approved SP:", ""],
+            ["documents-lease-agreement", "Lease Agreement:", ""],
+            ["documents-build-permit", "Build permit:", ""],
+            ["documents-caa-permit", "Civil Aviation Authority (CAA) Permit:", ""],
+            ["documents-eia-permit", "Environmental Impact Assessment (EIA) Permit:", ""],
+            ["documents-nema-tor-certificate", "NEMA TOR / Certificate:", ""],
+            ["documents-landlord-rental-pop", "Landlord Rental Payment POP:", ""],
+            ["documents-fire-permit", "Fire Permit:", ""],
+            ["documents-emergency-equipment-signage", "Emergency Equipment and Signage:", ""],
+            ["documents-certificates-of-competency", "Certificates of Competency: Elect., Civil, Riggers, First Aid", ""],
+            ["documents-schedule-of-works", "Agreed Schedule of Works (PIP):", ""],
+            ["documents-site-logbook-daily-diary", "Site Logbook, Daily Diary:", ""],
+            ["documents-verification-comments", "Document Verification Comments:", ""]
+          ], "Details / Comments", ["Pending", "OK", "Not OK", "N/A"])
+        },
+        {
+          id: "site-access",
+          title: "Site Access",
+          items: makeItems([
+            ["access-landlord-present", "Landlord Present on Site:", ""],
+            ["access-landlord-name", "Landlord Name:", ""],
+            ["access-notice-required", "Notice for access required:", ""],
+            ["access-days", "Access days:", ""],
+            ["access-hours", "Access hours:", ""],
+            ["access-primary-contact-name", "Access Primary Contact Name:", ""],
+            ["access-primary-contact-number", "Access Primary Contact Number:", ""],
+            ["access-primary-contact-email", "Access Primary Contact Email Address:", ""],
+            ["access-alternate-contact-name", "Access Alternate Contact Name:", ""],
+            ["access-alternate-contact-number", "Access Alternate Contact Number:", ""],
+            ["access-alternate-contact-email", "Access Alternate Contact Email Address:", ""],
+            ["access-comments", "Site Access Comments:", ""]
+          ], "Details / Comments", ["Pending", "OK", "Not OK", "N/A"])
+        },
+        {
+          id: "start-work",
+          title: "Start Work",
+          items: makeItems([
+            ["start-work-levelling-equipment", "Equipment for Levelling and Setting Out:", ""],
+            ["start-work-datum-benchmark", "Datum / Benchmark validated:", ""],
+            ["start-work-potable-water", "Potable water on site:", ""],
+            ["start-work-material-storage", "Storage facilities for building materials:", ""],
+            ["start-work-security-guard", "Security guard on site:", ""],
+            ["start-work-comments", "Start Work Comments:", ""],
+            ["start-work-toilet-washing", "Toilet and washing facilities available on site:", ""],
+            ["start-work-general-observations", "General Observations and Comments:", ""]
+          ], "Details / Comments", ["Pending", "OK", "Not OK", "N/A"])
+        }
+      ],
+      photoRequirements: makePhotos([
+        ["kickoff-safety-toolbox-talk", "Health and Safety Toolbox talk Photo", "Capture the Health and Safety Toolbox talk photo."],
+        ["kickoff-gps-coordinates", "GPS Co-Ordinates photo", "Capture the GPS Co-Ordinates photo."],
+        ["kickoff-site-establishment-sketch", "Site Establishment Sketch Photo", "Capture the Site Establishment Sketch Photo."],
+        ["kickoff-site-entrance", "Site Entrance Photo", "Capture the Site Entrance Photo."],
+        ["kickoff-general-site-north", "General Site Photos (Northern Direction)", "Capture the general site view from the northern direction."],
+        ["kickoff-general-site-east", "General Site Photos (Eastern Direction)", "Capture the general site view from the eastern direction."],
+        ["kickoff-general-site-south", "General Site Photos (Southern Direction)", "Capture the general site view from the southern direction."],
+        ["kickoff-general-site-west", "General Site Photos (Western Direction)", "Capture the general site view from the western direction."],
+        ["kickoff-levelling-equipment", "Equipment for Levelling", "Capture the equipment for levelling."],
+        ["kickoff-datum-benchmark", "Datum / Benchmark Photo", "Capture the datum / benchmark."],
+        ["kickoff-setting-out-north", "Setting Out Photo (Northern Side) - 0° and 360°", "Capture the setting out on the northern side at 0° and 360°."],
+        ["kickoff-setting-out-east", "Setting Out Photo (Eastern Side) - 90°", "Capture the setting out on the eastern side at 90°."],
+        ["kickoff-setting-out-south", "Setting Out Photo (Southern Side) - 180°", "Capture the setting out on the southern side at 180°."],
+        ["kickoff-setting-out-west", "Setting Out Photo (Western Side) - 270°", "Capture the setting out on the western side at 270°."],
+        ["kickoff-tower-leg-setback-north", "Setback from tower legs Photo (Northern Side) - 0° and 360°", "Capture the setback from the northern tower legs at 0° and 360°."],
+        ["kickoff-tower-leg-setback-east", "Setback from tower legs Photo (Eastern Side) - 90°", "Capture the setback from the eastern tower legs at 90°."],
+        ["kickoff-tower-leg-setback-south", "Setback from tower legs Photo (Southern Side) - 180°", "Capture the setback from the southern tower legs at 180°."],
+        ["kickoff-tower-leg-setback-west", "Setback from tower legs Photo (Western Side) - 270°", "Capture the setback from the western tower legs at 270°."]
+      ])
     }
   );
 })();
