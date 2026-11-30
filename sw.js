@@ -1,11 +1,11 @@
-const CACHE_NAME = "civil-checksheet-studio-v22";
+const CACHE_NAME = "civil-checksheet-studio-v23";
 const APP_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261130-ptw-day-photos",
-  "./templates.js?v=20261130-ptw-day-photos",
-  "./templates-extra.js?v=20261130-ptw-day-photos",
-  "./app.js?v=20261130-ptw-day-photos",
+  "./styles.css?v=20261130-electrical-earthing-fixes",
+  "./templates.js?v=20261130-electrical-earthing-fixes",
+  "./templates-extra.js?v=20261130-electrical-earthing-fixes",
+  "./app.js?v=20261130-electrical-earthing-fixes",
   "./manifest.webmanifest",
   "./icon.svg"
 ];

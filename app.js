@@ -1880,6 +1880,7 @@
   function applyTemplateTextMigrations(template) {
     applyFirstPhotoInstructionMigration(template);
     applyPtwDayPhotoMigration(template);
+    applyElectricalEarthingMigration(template);
     if (!C2_C3_CIVIL_TEMPLATE_IDS.has(template.id)) return;
     template.sections.forEach((section) => {
       section.items.forEach((item) => {
@@ -1898,6 +1899,31 @@
       return;
     }
     postConcretingSection.items.push({ ...FOUNDATION_VOLUME_CHECKPOINT });
+  }
+
+  function applyElectricalEarthingMigration(template) {
+    if (template.id !== "tpl-electrical-and-earthing-acceptance-checksheet") return;
+    template.photoRequirements = (template.photoRequirements || []).filter((requirement) =>
+      requirement.id !== "photo-11-fire-extinguisher"
+    );
+    const updates = {
+      "photo-10-swtch-socket-installation": {
+        title: "Photograph 10 - External Switch Socket Installation",
+        requirement: "Photograph - 10 (External Switch Socket Installation; should be present outside of the rectifier canopy)"
+      },
+      "photo-13-gi-strip-terminations": {
+        title: "Photograph 13 - GI/AL Earthing Strips terminations",
+        requirement: "Photograph - 13 (GI/AL Earthing Strips terminations)"
+      },
+      "photo-16-gi-strip-routing": {
+        title: "Photograph 16 - GI/AL Earthing Strips routing",
+        requirement: "Photograph - 16 (GI/AL Earthing Strips routing)"
+      }
+    };
+    template.photoRequirements.forEach((requirement) => {
+      const update = updates[requirement.id];
+      if (update) Object.assign(requirement, update);
+    });
   }
 
   function applyFirstPhotoInstructionMigration(template) {

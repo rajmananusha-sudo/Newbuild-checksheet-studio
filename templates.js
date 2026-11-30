@@ -1419,14 +1419,8 @@ window.CHECKSHEET_TEMPLATES = [
       },
       {
         "id": "photo-10-swtch-socket-installation",
-        "title": "Photograph 10 - Swtch socket installation",
-        "requirement": "Photograph - 10 (Swtch socket installation)",
-        "limit": 4
-      },
-      {
-        "id": "photo-11-fire-extinguisher",
-        "title": "Photograph 11 - Fire Extinguisher",
-        "requirement": "Photograph - 11 (Fire Extinguisher)",
+        "title": "Photograph 10 - External Switch Socket Installation",
+        "requirement": "Photograph - 10 (External Switch Socket Installation; should be present outside of the rectifier canopy)",
         "limit": 4
       },
       {
@@ -1437,8 +1431,8 @@ window.CHECKSHEET_TEMPLATES = [
       },
       {
         "id": "photo-13-gi-strip-terminations",
-        "title": "Photograph 13 - GI strip terminations",
-        "requirement": "Photograph - 13 (GI strip terminations)",
+        "title": "Photograph 13 - GI/AL Earthing Strips terminations",
+        "requirement": "Photograph - 13 (GI/AL Earthing Strips terminations)",
         "limit": 4
       },
       {
@@ -1455,8 +1449,8 @@ window.CHECKSHEET_TEMPLATES = [
       },
       {
         "id": "photo-16-gi-strip-routing",
-        "title": "Photograph 16 - GI strip routing",
-        "requirement": "Photograph - 16 (GI strip routing )",
+        "title": "Photograph 16 - GI/AL Earthing Strips routing",
+        "requirement": "Photograph - 16 (GI/AL Earthing Strips routing)",
         "limit": 4
       },
       {
