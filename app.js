@@ -31,6 +31,27 @@
     "tpl-electrical-and-earthing-acceptance-checksheet",
     "tpl-tower-check-sheet-a-r1-1"
   ]);
+  const PTW_DAY_PHOTO_TEMPLATE_IDS = new Set([
+    "tpl-c2-civil-stage-audit-r1",
+    "tpl-tower-check-sheet-a-r1-1",
+    "tpl-electrical-and-earthing-acceptance-checksheet"
+  ]);
+  const PTW_DAY_PHOTO_REQUIREMENTS = [
+    {
+      id: "ptw-day-1",
+      title: "Day 1 PTW with Number",
+      requirement: "Capture the Day 1 Permit to Work (PTW) document with its PTW number clearly legible.",
+      descriptionLabel: "Day 1 PTW Number",
+      limit: 1
+    },
+    {
+      id: "ptw-day-2",
+      title: "Day 2 PTW with Number",
+      requirement: "Capture the Day 2 Permit to Work (PTW) document with its PTW number clearly legible.",
+      descriptionLabel: "Day 2 PTW Number",
+      limit: 1
+    }
+  ];
   const IN_TIME_PHOTO_TITLE = "Photograph 1 - In Time Photo & Site Safety";
   const IN_TIME_PTW_PHOTO_TITLE = "Photograph 1 - In Time Photo, Site Safety & PTW Number";
   const IN_TIME_PHOTO_REQUIREMENT =
@@ -932,12 +953,15 @@
   function renderPhotoDocumentation(template, submission) {
     if (!template.photoRequirements?.length) return "";
     const photoLimit = template.photoLimit || PHOTO_LIMIT;
+    const hasPointSpecificLimits = template.photoRequirements.some(
+      (requirement) => requirement.limit && requirement.limit !== photoLimit
+    );
     return `
       <section class="section-block">
         <div class="section-title">
           <div>
             <h3>Photographic Documentation</h3>
-            <p>Each photo point accepts up to ${photoLimit} photo${photoLimit === 1 ? "" : "s"}.</p>
+            <p>${hasPointSpecificLimits ? "Photo limits are shown on each point." : `Each photo point accepts up to ${photoLimit} photo${photoLimit === 1 ? "" : "s"}.`}</p>
           </div>
           <span class="tag">${template.photoRequirements.length} photo points</span>
         </div>
@@ -1855,6 +1879,7 @@
 
   function applyTemplateTextMigrations(template) {
     applyFirstPhotoInstructionMigration(template);
+    applyPtwDayPhotoMigration(template);
     if (!C2_C3_CIVIL_TEMPLATE_IDS.has(template.id)) return;
     template.sections.forEach((section) => {
       section.items.forEach((item) => {
@@ -1883,6 +1908,15 @@
     const needsPtw = PTW_PHOTO_TEMPLATE_IDS.has(template.id);
     firstPhoto.title = needsPtw ? IN_TIME_PTW_PHOTO_TITLE : IN_TIME_PHOTO_TITLE;
     firstPhoto.requirement = needsPtw ? IN_TIME_PTW_PHOTO_REQUIREMENT : IN_TIME_PHOTO_REQUIREMENT;
+  }
+
+  function applyPtwDayPhotoMigration(template) {
+    if (!PTW_DAY_PHOTO_TEMPLATE_IDS.has(template.id)) return;
+    const existingIds = new Set((template.photoRequirements || []).map((requirement) => requirement.id));
+    const additions = PTW_DAY_PHOTO_REQUIREMENTS
+      .filter((requirement) => !existingIds.has(requirement.id))
+      .map((requirement) => ({ ...requirement }));
+    if (additions.length) template.photoRequirements.splice(Math.min(1, template.photoRequirements.length), 0, ...additions);
   }
 
   function standardizeSiteFields(fields) {
