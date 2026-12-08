@@ -6,6 +6,7 @@
   const PHOTO_PLACEHOLDER =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Crect width='640' height='480' fill='%23e2e8f0'/%3E%3Cpath d='M188 304l74-86 58 68 42-48 90 104H188z' fill='%2394a3b8'/%3E%3Ccircle cx='432' cy='162' r='34' fill='%23cbd5e1'/%3E%3C/svg%3E";
   const PHOTO_LIMIT = 4;
+  const PERSONNEL_ENTRY_LIMIT = 8;
   const REBOUND_HAMMER_TEMPLATE_ID = "tpl-rebound-hammer-checklist";
   const TEMPLATE_PHOTO_LIMITS = {
     "tpl-rfai-checklist": 1,
@@ -710,6 +711,50 @@
       });
     });
 
+    els.auditMeta.querySelectorAll("[data-personnel-field]").forEach((fieldElement) => {
+      const fieldId = fieldElement.dataset.personnelField;
+      const readRows = () => {
+        const rows = Array.from(fieldElement.querySelectorAll("[data-person-row]")).map((row) => ({
+          name: row.querySelector('[data-person-property="name"]')?.value || "",
+          trained: row.querySelector('[data-person-property="trained"]')?.value || "",
+          trainingName: row.querySelector('[data-person-property="trainingName"]')?.value || "",
+          certificateNumber: row.querySelector('[data-person-property="certificateNumber"]')?.value || ""
+        }));
+        const legacyDetails = fieldElement.querySelector("[data-personnel-legacy]")?.value || "";
+        if (legacyDetails && rows.length) rows[0].legacyDetails = legacyDetails;
+        return rows;
+      };
+      const saveRows = () => {
+        submission.meta[fieldId] = readRows();
+        persistActiveSubmission(false);
+      };
+
+      fieldElement.querySelectorAll("[data-person-property]").forEach((input) => {
+        input.addEventListener(input.tagName === "SELECT" ? "change" : "input", saveRows);
+      });
+      fieldElement.querySelector("[data-personnel-legacy]")?.addEventListener("input", saveRows);
+      fieldElement.addEventListener("click", (event) => {
+        const addButton = event.target.closest("[data-person-add]");
+        if (addButton) {
+          const rows = readRows();
+          if (rows.length >= PERSONNEL_ENTRY_LIMIT) return;
+          rows.push({ name: "", trained: "", trainingName: "", certificateNumber: "" });
+          submission.meta[fieldId] = rows;
+          persistActiveSubmission(false);
+          renderFill();
+          return;
+        }
+        const removeButton = event.target.closest("[data-person-remove]");
+        if (!removeButton) return;
+        const rows = readRows();
+        if (rows.length <= 1) return;
+        rows.splice(Number(removeButton.dataset.personIndex), 1);
+        submission.meta[fieldId] = rows;
+        persistActiveSubmission(false);
+        renderFill();
+      });
+    });
+
     els.auditSummary.innerHTML = renderSummary(submission);
     els.checklistSections.innerHTML = [
       ...template.sections.map((section) => renderSection(section, submission)),
@@ -725,6 +770,7 @@
     const type = field.type || "text";
     const required = field.required ? "required" : "";
     const readOnly = field.readOnly ? "readonly" : "";
+    if (type === "personnel") return renderPersonnelMetaField(field, value);
     if (type === "select") {
       const options = field.options || [];
       const isOther = Boolean(field.allowOther && value && !options.includes(value));
@@ -770,6 +816,59 @@
         <input id="meta-${escapeAttr(field.id)}" data-meta="${escapeAttr(field.id)}" type="${escapeAttr(
           type
         )}" value="${escapeAttr(value)}" ${required} ${readOnly} />
+      </div>
+    `;
+  }
+
+  function normalizePersonnelRows(value) {
+    if (typeof value === "string") {
+      return value.trim()
+        ? [{ name: "", trained: "", trainingName: "", certificateNumber: "", legacyDetails: value.trim() }]
+        : [];
+    }
+    if (!Array.isArray(value)) return [];
+    return value.map((person) => ({
+      name: String(person?.name || ""),
+      trained: String(person?.trained || ""),
+      trainingName: String(person?.trainingName || ""),
+      certificateNumber: String(person?.certificateNumber || ""),
+      legacyDetails: String(person?.legacyDetails || "")
+    }));
+  }
+
+  function renderPersonnelMetaField(field, value) {
+    const people = normalizePersonnelRows(value);
+    const displayRows = people.length ? people : [{ name: "", trained: "", trainingName: "", certificateNumber: "" }];
+    const legacyDetails = people.map((person) => person.legacyDetails).filter(Boolean).join("\n");
+    return `
+      <div class="field-control personnel-control" data-personnel-field="${escapeAttr(field.id)}">
+        <label>${escapeHtml(field.label)}</label>
+        <div class="personnel-rows">
+          ${displayRows.map((person, index) => `
+            <div class="personnel-row" data-person-row>
+              <div class="personnel-row-heading">
+                <strong>Person ${index + 1}</strong>
+                <button class="icon-button" type="button" data-person-remove data-person-index="${index}" aria-label="Remove person ${index + 1}" title="Remove person ${index + 1}" ${displayRows.length <= 1 ? "disabled" : ""}>
+                  <i data-lucide="trash-2" aria-hidden="true"></i>
+                </button>
+              </div>
+              <label class="personnel-input"><span>Name</span><input type="text" data-person-property="name" value="${escapeAttr(person.name)}" autocomplete="name" /></label>
+              <label class="personnel-input"><span>Trained</span><select data-person-property="trained">
+                <option value="">Select</option>
+                <option value="Yes" ${person.trained === "Yes" ? "selected" : ""}>Yes</option>
+                <option value="No" ${person.trained === "No" ? "selected" : ""}>No</option>
+              </select></label>
+              <label class="personnel-input"><span>Training Name</span><input type="text" data-person-property="trainingName" value="${escapeAttr(person.trainingName)}" /></label>
+              <label class="personnel-input"><span>Training Certificate Number</span><input type="text" data-person-property="certificateNumber" value="${escapeAttr(person.certificateNumber)}" /></label>
+            </div>
+          `).join("")}
+        </div>
+        ${legacyDetails ? `
+          <label class="personnel-legacy"><span>Previously entered personnel details</span><textarea data-personnel-legacy>${escapeHtml(legacyDetails)}</textarea></label>
+        ` : ""}
+        <button class="secondary-button personnel-add" type="button" data-person-add ${displayRows.length >= PERSONNEL_ENTRY_LIMIT ? "disabled" : ""}>
+          <i data-lucide="user-round-plus" aria-hidden="true"></i>Add Person
+        </button>
       </div>
     `;
   }
@@ -1419,6 +1518,8 @@
     submission.templateSnapshot.siteFields.forEach((field) => {
       if (field.type === "date" && !submission.meta[field.id]) {
         submission.meta[field.id] = new Date().toISOString().slice(0, 10);
+      } else if (field.type === "personnel") {
+        submission.meta[field.id] = normalizePersonnelRows(submission.meta[field.id]);
       } else if (submission.meta[field.id] == null) {
         submission.meta[field.id] = "";
       }
@@ -2123,7 +2224,9 @@
     const template = submission.templateSnapshot;
     const stats = getStats(submission);
     const metaRows = template.siteFields
-      .map((field) => `<div><strong>${escapeHtml(field.label)}:</strong> ${escapeHtml(submission.meta[field.id] || "-")}</div>`)
+      .map((field) => field.type === "personnel"
+        ? renderPrintPersonnel(field, submission.meta[field.id])
+        : `<div><strong>${escapeHtml(field.label)}:</strong> ${escapeHtml(submission.meta[field.id] || "-")}</div>`)
       .join("");
     const metaHeading = template.siteFieldsHeading
       ? `<h2 class="print-meta-heading">${escapeHtml(template.siteFieldsHeading)}</h2>`
@@ -2351,6 +2454,37 @@
     const longitude = Number(location?.longitude);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return "";
     return `Lat ${latitude.toFixed(6)}, Long ${longitude.toFixed(6)}`;
+  }
+
+  function renderPrintPersonnel(field, value) {
+    const people = normalizePersonnelRows(value);
+    const filledPeople = people.filter((person) =>
+      [person.name, person.trained, person.trainingName, person.certificateNumber].some((item) => item.trim())
+    );
+    const legacyDetails = people.map((person) => person.legacyDetails).filter(Boolean).join("\n");
+    if (!filledPeople.length && !legacyDetails) {
+      return `<div><strong>${escapeHtml(field.label)}:</strong> -</div>`;
+    }
+    const rows = filledPeople.map((person) => `
+      <tr>
+        <td>${escapeHtml(person.name || "-")}</td>
+        <td>${escapeHtml(person.trained || "-")}</td>
+        <td>${escapeHtml(person.trainingName || "-")}</td>
+        <td>${escapeHtml(person.certificateNumber || "-")}</td>
+      </tr>
+    `).join("");
+    return `
+      <div class="print-meta-personnel">
+        <strong>${escapeHtml(field.label)}:</strong>
+        ${filledPeople.length ? `
+          <table class="print-personnel-table">
+            <thead><tr><th>Name</th><th>Trained</th><th>Training Name</th><th>Training Certificate Number</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        ` : ""}
+        ${legacyDetails ? `<p><strong>Previously entered details:</strong> ${escapeHtml(legacyDetails)}</p>` : ""}
+      </div>
+    `;
   }
 
   function drawPhotoStamp(context, width, height, capturedAt, location) {

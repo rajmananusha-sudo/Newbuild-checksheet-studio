@@ -399,6 +399,58 @@ button svg,
   resize: vertical;
 }
 
+.personnel-control {
+  grid-column: 1 / -1;
+}
+
+.personnel-rows {
+  display: grid;
+}
+
+.personnel-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 36px;
+  align-items: end;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.personnel-row-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--slate);
+}
+
+.personnel-input,
+.personnel-legacy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--slate);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.personnel-input input,
+.personnel-input select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.personnel-add {
+  justify-self: start;
+  margin-top: 10px;
+}
+
 .checkpoint-description-control,
 .photo-description-control {
   display: grid;
@@ -875,6 +927,10 @@ button svg,
     grid-template-columns: 1fr;
   }
 
+  .personnel-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .reading-entry-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -930,6 +986,25 @@ button svg,
     grid-column: 1 / -1;
     margin: 0;
     font-size: 12px;
+  }
+
+  .print-meta-personnel {
+    grid-column: 1 / -1;
+  }
+
+  .print-personnel-table {
+    width: 100%;
+    margin-top: 4px;
+    border-collapse: collapse;
+    font-size: 9px;
+  }
+
+  .print-personnel-table th,
+  .print-personnel-table td {
+    padding: 3px 5px;
+    border: 1px solid #94a3b8;
+    text-align: left;
+    overflow-wrap: anywhere;
   }
 
   .print-summary {

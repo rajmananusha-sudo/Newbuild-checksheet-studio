@@ -421,6 +421,8 @@
       siteFields: makePtwSiteFields([
         { id: "work_location", label: "Site Name", type: "text" },
         { id: "permit_date", label: "Date of Issue", type: "date" },
+        { id: "site_supervisor_name", label: "Site Supervisor Name", type: "text" },
+        { id: "site_supervisor_contact", label: "Site Supervisor Contact Number", type: "tel" },
         { id: "esh_representative_name", label: "ESH Representative Name", type: "text" },
         { id: "contact_number", label: "Contact No.", type: "tel" },
         {
@@ -431,7 +433,7 @@
         },
         { id: "other_work_activity", label: "Other Work Activity Details", type: "text" },
         { id: "work_description", label: "Work Description", type: "textarea" },
-        { id: "assigned_persons", label: "Persons Assigned to Task (must be trained in working at heights) - Name / Trained Yes-No (8 entries)", type: "textarea" }
+        { id: "assigned_persons", label: "Persons Assigned to Task (up to 8 people)", type: "personnel" }
       ]),
       sections: [
         {
