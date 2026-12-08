@@ -413,6 +413,7 @@
     {
       id: "tpl-ptw-height",
       name: "Height Work Permit (For Group Working Only)",
+      schemaVersion: 2,
       revision: "Release Date 02/09/2011",
       source: "Height PTW.pdf - ITL / Corp / ESH / F / 00 / HWP",
       siteFieldsMode: "exact",
@@ -584,6 +585,7 @@
     {
       id: "tpl-ptw-electrical",
       name: "Electrical Work Permit",
+      schemaVersion: 2,
       revision: "Source form ITL/Corp/ESH/F/00/EWP",
       source: "PTW ELECTRICAL.pdf",
       siteFieldsMode: "exact",
@@ -708,6 +710,7 @@
     {
       id: "tpl-ptw-excavation",
       name: "Excavation, Piling & Other Below Ground Level Work Permit",
+      schemaVersion: 2,
       revision: "Release Date 12-6-19",
       source: "PTW New Excavation.pdf - ITL / Corp / ESH / F / 00 / HWP",
       siteFieldsMode: "exact",

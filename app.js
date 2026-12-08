@@ -1508,16 +1508,34 @@
   }
 
   function ensureSubmissionShape(submission) {
-    const template = submission.templateSnapshot || state.templates.find((item) => item.id === submission.templateId) || defaultTemplate;
+    const currentPtwTemplate = PTW_TEMPLATE_CONFIG[submission.templateId]
+      ? state.templates.find((item) => item.id === submission.templateId)
+      : null;
+    const savedTemplate = submission.templateSnapshot;
+    const migratePtwTemplate = Boolean(
+      currentPtwTemplate && (Number(savedTemplate?.schemaVersion) || 0) < (Number(currentPtwTemplate.schemaVersion) || 0)
+    );
+    const template = migratePtwTemplate
+      ? currentPtwTemplate
+      : savedTemplate || state.templates.find((item) => item.id === submission.templateId) || defaultTemplate;
     submission.templateSnapshot = normalizeTemplate(template);
     submission.meta ||= {};
     migrateStandardMeta(submission.meta);
+    if (migratePtwTemplate) {
+      submission.ptwTemplateMigrated = true;
+      copyMetaIfEmpty(submission.meta, "site_name", ["site_name_id"]);
+      copyMetaIfEmpty(submission.meta, "esh_representative_name", ["manager_name"]);
+      const priorSerial = String(submission.meta.ptw_number || "").match(/\/(\d+)$/)?.[1];
+      if (!submission.meta.ptw_serial && priorSerial) submission.meta.ptw_serial = priorSerial;
+    }
     submission.itemResponses ||= {};
     submission.photoEvidence ||= {};
 
     submission.templateSnapshot.siteFields.forEach((field) => {
       if (field.type === "date" && !submission.meta[field.id]) {
-        submission.meta[field.id] = new Date().toISOString().slice(0, 10);
+        submission.meta[field.id] = submission.ptwTemplateMigrated
+          ? ""
+          : new Date().toISOString().slice(0, 10);
       } else if (field.type === "personnel") {
         submission.meta[field.id] = normalizePersonnelRows(submission.meta[field.id]);
       } else if (submission.meta[field.id] == null) {
