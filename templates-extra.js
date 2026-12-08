@@ -27,9 +27,7 @@
       label: "Country",
       type: "select",
       options: ["Uganda", "Zambia", "Nigeria"],
-      required: true,
-      allowOther: true,
-      otherLabel: "Enter country"
+      required: true
     },
     ...fields
   ];
@@ -413,7 +411,7 @@
     {
       id: "tpl-ptw-height",
       name: "Height Work Permit (For Group Working Only)",
-      schemaVersion: 2,
+      schemaVersion: 3,
       revision: "Release Date 02/09/2011",
       source: "Height PTW.pdf - ITL / Corp / ESH / F / 00 / HWP",
       siteFieldsMode: "exact",
@@ -573,19 +571,13 @@
             ["height-self-certification", "Self Certification Entry", "Record Date, Name and Signature."]
           ], "Date / Name / Signature")
         },
-        {
-          id: "height-inspection-compliance",
-          title: "Section 6: Inspection / Compliance",
-          informational: true,
-          description: "Comment: To be completed by the person inspecting the site / auditing permit compliance. I have checked the permit compliance and found (tick the appropriate box): permit conditions and requirements are fulfilled, or permit conditions and requirements are violated; hence work has been stopped and the ESH Manager informed."
-        }
       ],
       photoRequirements: makeTrainingCertificatePhotos("ptw-height")
     },
     {
       id: "tpl-ptw-electrical",
       name: "Electrical Work Permit",
-      schemaVersion: 2,
+      schemaVersion: 3,
       revision: "Source form ITL/Corp/ESH/F/00/EWP",
       source: "PTW ELECTRICAL.pdf",
       siteFieldsMode: "exact",
@@ -654,23 +646,20 @@
         },
         {
           id: "electrical-acknowledgment",
-          title: "Section 2: Acknowledgment",
-          items: makePtwItems([
-            ["electrical-ack-raiser", "Permit Raiser", "I accept the requirements."],
-            ["electrical-ack-authorizer", "Permit Authorizer", "Requirements are fulfilled."],
-            ["electrical-ack-compliance", "Permit Compliance", "Record OK / Violation Observed."]
-          ], "Signature / Name / Remarks")
+          title: "Section 3: Authorization",
+          informational: true,
+          description: "The Permit Raiser accepts the requirements. The Permit Authorizer confirms that the requirements are fulfilled. Permit compliance must be maintained throughout the work."
         },
         {
           id: "electrical-extension",
-          title: "Section 3: Permit Extension",
+          title: "Section 4: Permit Extension",
           items: makePtwItems([
             ["electrical-extension-details", "Permit Extension Details", "Record Reason of Extension, Extended up to (Time), Extended By, and Sign."]
           ], "Reason / Time / Extended By / Signature")
         },
         {
           id: "electrical-handover",
-          title: "Section 4: Work Completion and Handover",
+          title: "Section 5: Work Completion and Handover",
           description: "Consideration to be ensured. Record Remarks / Any Incident.",
           items: makePtwItems([
             ["electrical-job-completed", "Job Completed", "Job completed."],
@@ -683,7 +672,7 @@
         },
         {
           id: "electrical-endorsement",
-          title: "Section 5: Verification and Endorsement",
+          title: "Section 6: Verification and Endorsement",
           items: makePtwItems([
             ["electrical-endorsement-raiser", "Permit Raiser / Receiver", "Confirmation: Above activities completed."],
             ["electrical-endorsement-certifier", "Permit Certifier", "Confirmation: Above activities completed."],
@@ -710,7 +699,7 @@
     {
       id: "tpl-ptw-excavation",
       name: "Excavation, Piling & Other Below Ground Level Work Permit",
-      schemaVersion: 2,
+      schemaVersion: 3,
       revision: "Release Date 12-6-19",
       source: "PTW New Excavation.pdf - ITL / Corp / ESH / F / 00 / HWP",
       siteFieldsMode: "exact",
@@ -719,8 +708,6 @@
       siteFields: makePtwSiteFields([
         { id: "work_location", label: "Site Name", type: "text" },
         { id: "permit_date", label: "Date", type: "date" },
-        { id: "start_time", label: "Start Time", type: "time" },
-        { id: "end_time", label: "End Time", type: "time" },
         { id: "esh_representative_name", label: "ESH Representative Name", type: "text" },
         { id: "contact_number", label: "Contact No.", type: "tel" },
         {
@@ -761,17 +748,15 @@
             ["excavation-21", "21. Pile Bore Cover Cage", "Is cage available to cover the opening (pile bore) to avoid people and material fall?"],
             ["excavation-22", "22. Full Body Harness / Life Lines", "Is full body harness with horizontal life and vertical life line available and in use?"],
             ["excavation-23", "23. Tool Box Talk", "Tool box talk conducted before start of work."]
-          ])
+          ]).map((item) => item.id === "excavation-1"
+            ? { ...item, hideStatus: true, inputLabel: "Depth (m)" }
+            : item)
         },
         {
           id: "excavation-authorization",
           title: "Section 3: Authorization",
+          informational: true,
           description: "I hereby declare that the person identified on this permit is authorized to carry out excavation / piling and other activity below ground level subject to the terms and conditions of this permit. The work described above is in my opinion in a safe condition for the work to be done, provided that the precautions above are fully observed.",
-          items: makePtwItems([
-            ["excavation-contractor-authorization", "Contractor Supervisor / Manager", "Record name and signature."],
-            ["excavation-indus-authorization", "Indus Manager / Engineer Officer", "Record name and signature."],
-            ["excavation-permit-valid-until", "Permit Valid Until", "Record permit valid until Date and Time."]
-          ], "Name / Signature / Date / Time")
         },
         {
           id: "excavation-daily-certification",
@@ -780,15 +765,6 @@
           items: makePtwItems([
             ["excavation-self-certification", "Self Certification Entry", "Record Date, Name and Signature."]
           ], "Date / Name / Signature")
-        },
-        {
-          id: "excavation-audit",
-          title: "Audit",
-          items: makePtwItems(Array.from({ length: 5 }, (_, index) => [
-            `excavation-audit-${index + 1}`,
-            `Audit Record ${index + 1}`,
-            "Record Name, Function, Observation, Activity Stop (Yes / No), and Signature."
-          ]), "Name / Function / Observation / Activity Stop / Signature")
         }
       ],
       photoRequirements: makeTrainingCertificatePhotos("ptw-excavation")

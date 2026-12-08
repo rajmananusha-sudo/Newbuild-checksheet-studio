@@ -61,6 +61,11 @@
     "tpl-ptw-electrical": { activity: "Electrical" },
     "tpl-ptw-excavation": { activity: "Excavation" }
   };
+  const PTW_COUNTRY_PREFIXES = {
+    Uganda: "IIUL",
+    Zambia: "IIZL",
+    Nigeria: "IINL"
+  };
   const PTW_MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
@@ -681,7 +686,7 @@
         : "");
 
     els.auditMeta.querySelectorAll("[data-meta]").forEach((input) => {
-      const isPtwNumberPart = PTW_TEMPLATE_CONFIG[template.id] && ["tsp_name", "ptw_serial"].includes(input.dataset.meta);
+      const isPtwNumberPart = PTW_TEMPLATE_CONFIG[template.id] && ["country", "tsp_name", "ptw_serial"].includes(input.dataset.meta);
       const eventName = input.tagName === "SELECT" || isPtwNumberPart ? "change" : "input";
       input.addEventListener(eventName, () => {
         updateMetaField(submission, input);
@@ -883,7 +888,7 @@
     } else {
       submission.meta[fieldId] = input.value;
     }
-    if (["tsp_name", "ptw_serial"].includes(fieldId) && PTW_TEMPLATE_CONFIG[submission.templateId]) {
+    if (["country", "tsp_name", "ptw_serial"].includes(fieldId) && PTW_TEMPLATE_CONFIG[submission.templateId]) {
       syncGeneratedPtwNumber(submission);
       const numberField = els.auditMeta.querySelector('[data-meta="ptw_number"]');
       if (numberField) numberField.value = submission.meta.ptw_number || "";
@@ -898,14 +903,15 @@
     if (!config) return;
     submission.meta ||= {};
     submission.meta.activity_type = config.activity;
+    const countryPrefix = PTW_COUNTRY_PREFIXES[String(submission.meta.country || "").trim()];
     const partner = String(submission.meta.tsp_name || "").trim().replace(/[\\/]+/g, "-").replace(/\s+/g, " ");
     const serial = String(submission.meta.ptw_serial || "").trim();
-    if (!partner || !/^\d+$/.test(serial)) {
+    if (!countryPrefix || !partner || !/^\d+$/.test(serial)) {
       submission.meta.ptw_number = "";
       return;
     }
 
-    const identityPrefix = `IIUL/${config.activity}/${partner}/`;
+    const identityPrefix = `${countryPrefix}/${config.activity}/${partner}/`;
     const formattedSerial = serial.padStart(3, "0");
     const existingNumber = String(submission.meta.ptw_number || "");
     if (existingNumber.startsWith(identityPrefix) && existingNumber.endsWith(`/${formattedSerial}`)) return;
@@ -923,6 +929,11 @@
     if (submission.meta.ptw_serial && !/^\d+$/.test(String(submission.meta.ptw_serial).trim())) {
       toast("PTW Serial Number must contain digits only.");
       if (focusMissing) els.auditMeta.querySelector('[data-meta="ptw_serial"]')?.focus();
+      return false;
+    }
+    if (!PTW_COUNTRY_PREFIXES[String(submission.meta.country || "").trim()]) {
+      toast("Select Uganda, Zambia, or Nigeria to generate the correct PTW Number prefix.");
+      if (focusMissing) els.auditMeta.querySelector('[data-meta="country"]')?.focus();
       return false;
     }
     if (!missing.length) return true;
@@ -1095,7 +1106,7 @@
           ${item.commentOnly ? "" : `
             <div class="checkpoint-kicker">
               <span class="checkpoint-id">${escapeHtml(item.id)}</span>
-              ${readingCount ? "" : statusPill(response.status)}
+              ${readingCount || item.hideStatus ? "" : statusPill(response.status)}
             </div>
             <h4>${escapeHtml(item.item)}</h4>
           `}
@@ -1109,7 +1120,7 @@
         </div>
         ${readingCount ? renderReadingControls(item, response) : `
           <div class="checkpoint-control">
-            ${item.commentOnly ? "" : `
+            ${item.commentOnly || item.hideStatus ? "" : `
               <label>Status</label>
               <select data-response-field="status">
                 ${statusOptions.map(
@@ -1861,7 +1872,7 @@
       };
     }
     if (PTW_TEMPLATE_CONFIG[submission.templateId]) {
-      const items = submission.templateSnapshot.sections.flatMap((section) => section.items).filter((item) => !item.commentOnly);
+      const items = submission.templateSnapshot.sections.flatMap((section) => section.items).filter((item) => !item.commentOnly && !item.hideStatus);
       const responses = items.map((item) => getItemResponse(submission, item.id));
       const yes = responses.filter((response) => response.status === "Yes").length;
       const no = responses.filter((response) => response.status === "No").length;
@@ -1876,7 +1887,7 @@
       };
     }
     const responses = Object.values(submission.itemResponses || {});
-    const statusItems = submission.templateSnapshot.sections.flatMap((section) => section.items).filter((item) => !item.commentOnly);
+    const statusItems = submission.templateSnapshot.sections.flatMap((section) => section.items).filter((item) => !item.commentOnly && !item.hideStatus);
     const total = statusItems.length;
     const ok = responses.filter((response) => response.status === "OK").length;
     const notOk = responses.filter((response) => response.status === "Not OK").length;
@@ -2122,6 +2133,7 @@
         averageLabel: item.averageLabel || "Average Point",
         curveValueLabel: item.curveValueLabel || "",
         commentOnly: Boolean(item.commentOnly),
+        hideStatus: Boolean(item.hideStatus),
         statusOptions: Array.isArray(item.statusOptions) ? item.statusOptions.map(String).filter(Boolean) : []
       }))
     }));
@@ -2301,7 +2313,7 @@
               <tr>
                 <td>${escapeHtml(item.id)}</td>
                 <td><strong>${escapeHtml(item.item)}</strong><br />${escapeHtml(item.criteria)}</td>
-                <td>${escapeHtml(item.commentOnly ? "-" : response.status || "Pending")}</td>
+                <td>${escapeHtml(item.commentOnly || item.hideStatus ? "-" : response.status || "Pending")}</td>
                 <td>${escapeHtml(remarks || "-")}</td>
               </tr>
             `;
