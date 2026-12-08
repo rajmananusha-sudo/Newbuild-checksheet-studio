@@ -755,7 +755,7 @@
       });
     });
 
-    els.auditSummary.innerHTML = renderSummary(submission);
+    renderAuditSummary(submission);
     els.checklistSections.innerHTML = [
       ...template.sections.map((section) => renderSection(section, submission)),
       renderPhotoDocumentation(template, submission)
@@ -1046,6 +1046,12 @@
       .join("");
   }
 
+  function renderAuditSummary(submission) {
+    const showSummary = !PTW_TEMPLATE_CONFIG[submission.templateId];
+    els.auditSummary.style.display = showSummary ? "" : "none";
+    els.auditSummary.innerHTML = showSummary ? renderSummary(submission) : "";
+  }
+
   function renderSection(section, submission) {
     if (section.informational) {
       return `
@@ -1226,7 +1232,7 @@
         const response = getItemResponse(submission, checkpoint.dataset.itemId);
         response[input.dataset.responseField] = input.value;
         persistActiveSubmission(false);
-        if (input.dataset.responseField === "status") els.auditSummary.innerHTML = renderSummary(submission);
+        if (input.dataset.responseField === "status") renderAuditSummary(submission);
         renderSidebar();
       });
     });
@@ -1244,7 +1250,7 @@
         const output = checkpoint.querySelector("[data-reading-average]");
         if (output) output.textContent = formatAveragePoint(average) || "-";
         persistActiveSubmission(false);
-        els.auditSummary.innerHTML = renderSummary(submission);
+        renderAuditSummary(submission);
         renderSidebar();
       });
     });
@@ -1913,8 +1919,14 @@
   function renderSidebar() {
     const submission = getActiveSubmission();
     if (!submission) return;
-    const stats = getStats(submission);
     els.sidebarReportName.textContent = submission.title || "New audit";
+    if (PTW_TEMPLATE_CONFIG[submission.templateId]) {
+      els.sidebarMetrics.style.display = "none";
+      els.sidebarMetrics.innerHTML = "";
+      return;
+    }
+    els.sidebarMetrics.style.display = "";
+    const stats = getStats(submission);
     const metrics = submission.templateSnapshot.photoComplianceDenominator
       ? [
           ["Days", `${stats.daysDocumented}/${stats.total}`],
@@ -1923,14 +1935,6 @@
         ]
       : submission.templateId === REBOUND_HAMMER_TEMPLATE_ID
         ? [["Complete", `${stats.ok}/${stats.total}`], ["Photos", stats.photos]]
-        : PTW_TEMPLATE_CONFIG[submission.templateId]
-          ? [
-              ["Yes", stats.yes],
-              ["No", stats.no],
-              ["N/A", stats.na],
-              ["Pending", stats.pending],
-              ["Photos", stats.photos]
-            ]
         : [
             ["OK", stats.ok],
             ["Not OK", stats.notOk],
