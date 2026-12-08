@@ -577,7 +577,7 @@
     {
       id: "tpl-ptw-electrical",
       name: "Electrical Work Permit",
-      schemaVersion: 3,
+      schemaVersion: 4,
       revision: "Source form ITL/Corp/ESH/F/00/EWP",
       source: "PTW ELECTRICAL.pdf",
       siteFieldsMode: "exact",
@@ -592,9 +592,7 @@
         { id: "work_description", label: "Work to be Done", type: "textarea" },
         { id: "equipment_involved", label: "Name of Equipment(s) Involved", type: "textarea" },
         { id: "authorized_persons", label: "Authorized Persons (Name & Signature)", type: "textarea" },
-        { id: "permit_valid_date", label: "Permit Valid for Date", type: "date" },
-        { id: "permit_time_from", label: "Permit Time From", type: "time" },
-        { id: "permit_time_to", label: "Permit Time To", type: "time" }
+        { id: "permit_valid_date", label: "Permit Valid for Date", type: "date" }
       ]),
       sections: [
         {
