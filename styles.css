@@ -508,6 +508,19 @@ button svg,
   color: var(--muted);
 }
 
+.section-prefix-lines {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px;
+}
+
+.section-prefix-lines p {
+  margin: 0;
+  color: #334155;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .checkpoint-list {
   display: grid;
 }
@@ -1028,6 +1041,18 @@ button svg,
   .print-section h2 {
     margin: 0 0 6px;
     font-size: 15px;
+  }
+
+  .print-prefix-lines {
+    display: grid;
+    gap: 4px;
+    font-size: 10px;
+  }
+
+  .print-prefix-lines p {
+    margin: 0;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
   }
 
   .print-table {

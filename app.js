@@ -1073,6 +1073,11 @@
               ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
             </div>
           </div>
+          ${section.prefixLines.length ? `
+            <div class="section-prefix-lines">
+              ${section.prefixLines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
+            </div>
+          ` : ""}
         </section>
       `;
     }
@@ -2123,6 +2128,7 @@
       title: section.title || `Section ${sectionIndex + 1}`,
       description: section.description || "",
       informational: Boolean(section.informational),
+      prefixLines: Array.isArray(section.prefixLines) ? section.prefixLines.map(String).filter((line) => line.trim()) : [],
       items: (section.items || []).map((item, itemIndex) => ({
         id: String(item.id || `${sectionIndex + 1}.${itemIndex + 1}`),
         item: item.item || item.name || `Checkpoint ${itemIndex + 1}`,
@@ -2272,6 +2278,11 @@
             <section class="print-section print-info-section">
               <h2>${escapeHtml(section.title)}</h2>
               ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
+              ${section.prefixLines.length ? `
+                <div class="print-prefix-lines">
+                  ${section.prefixLines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
+                </div>
+              ` : ""}
             </section>
           `;
         }

@@ -577,7 +577,7 @@
     {
       id: "tpl-ptw-electrical",
       name: "Electrical Work Permit",
-      schemaVersion: 4,
+      schemaVersion: 5,
       revision: "Source form ITL/Corp/ESH/F/00/EWP",
       source: "PTW ELECTRICAL.pdf",
       siteFieldsMode: "exact",
@@ -649,47 +649,42 @@
           description: "The Permit Raiser accepts the requirements. The Permit Authorizer confirms that the requirements are fulfilled. Permit compliance must be maintained throughout the work."
         },
         {
-          id: "electrical-extension",
-          title: "Section 4: Permit Extension",
-          items: makePtwItems([
-            ["electrical-extension-details", "Permit Extension Details", "Record Reason of Extension, Extended up to (Time), Extended By, and Sign."]
-          ], "Reason / Time / Extended By / Signature")
-        },
-        {
           id: "electrical-handover",
           title: "Section 5: Work Completion and Handover",
-          description: "Consideration to be ensured. Record Remarks / Any Incident.",
-          items: makePtwItems([
-            ["electrical-job-completed", "Job Completed", "Job completed."],
-            ["electrical-power-restored", "Equipment / Power Restored", "Equipment / power restored."],
-            ["electrical-equipment-operational", "Equipment Made Operational", "Equipment made operational."],
-            ["electrical-area-cleared", "Area Cleared", "Area cleared of material and tool."],
-            ["electrical-tags-removed", "Tags Removed", "Tags removed."],
-            ["electrical-incident", "Any Incident Happened", "Any incident happened (report incident to Permit Issuer)."]
-          ], "Remarks / Any Incident")
+          informational: true,
+          prefixLines: [
+            "Job Completed: ....................................................................................................................",
+            "Equipment / Power Restored: ....................................................................................................",
+            "Equipment Made Operational: ..................................................................................................",
+            "Area Cleared: ........................................................................................................................",
+            "Tags Removed: .........................................................................................................................",
+            "Any Incident Happened: ..........................................................................................................."
+          ]
         },
         {
           id: "electrical-endorsement",
           title: "Section 6: Verification and Endorsement",
-          items: makePtwItems([
-            ["electrical-endorsement-raiser", "Permit Raiser / Receiver", "Confirmation: Above activities completed."],
-            ["electrical-endorsement-certifier", "Permit Certifier", "Confirmation: Above activities completed."],
-            ["electrical-endorsement-issuer", "Permit Issuer", "Confirmation: Permit returned and checked."]
-          ], "Sign / Date / Confirmation")
+          informational: true,
+          prefixLines: [
+            "Permit Raiser / Receiver - Confirmation: Above activities completed. ....................................................",
+            "Permit Certifier - Confirmation: Above activities completed. ............................................................",
+            "Permit Issuer - Confirmation: Permit returned and checked. ............................................................."
+          ]
         },
         {
           id: "electrical-general-guidelines",
           title: "General Guidelines and Conditions",
-          items: makePtwItems([
-            ["electrical-guideline-authorized-workers", "1. Authorized and Competent Workers", "Person working must be authorized, trained and competent for electrical work."],
-            ["electrical-guideline-one-day", "2. Permit Validity", "Permit shall be valid for one day and for specified time."],
-            ["electrical-guideline-extension", "3. Permit Extension", "Permit can be extended for the same day for specified time."],
-            ["electrical-guideline-extension-check", "4. Extension Checks", "Extension can be issued after checking the requirements are still valid and being complied with."],
-            ["electrical-guideline-authorized-issuers", "5. Authorized Permit Issuers", "Project Manager - all electrical activities. Indus Supervisor - equipment servicing / maintenance, DG, AC, PIU, etc."],
-            ["electrical-guideline-role-meanings", "6. Meaning of Permit Roles", "Permit Raiser - Person / Vendor intending to execute electrical work. Permit Certifier - Indus Supervisor. When a permit is issued by CM, the CM has to certify the permit at site before execution."],
-            ["electrical-guideline-termination", "7. Permit Termination", "Permit shall stand terminated in case of occurrence of incident / injury and safety / permit violations observed."],
-            ["electrical-guideline-acceptance", "8. Acceptance", "Acceptance of permit signifies assent of Permit Raiser to comply with requirements, guidelines and conditions of this permit, all time."]
-          ])
+          informational: true,
+          prefixLines: [
+            "1. Authorized and Competent Workers: Person working must be authorized, trained and competent for electrical work.",
+            "2. Permit Validity: Permit shall be valid for one day and for the specified time.",
+            "3. Permit Extension: Permit can be extended for the same day for a specified time.",
+            "4. Extension Checks: Extension can be issued after checking that requirements remain valid and are being complied with.",
+            "5. Authorized Permit Issuers: Project Manager - all electrical activities. Indus Supervisor - equipment servicing / maintenance, DG, AC, PIU, etc.",
+            "6. Permit Roles: Permit Raiser - Person / Vendor intending to execute electrical work. Permit Certifier - Indus Supervisor. When a permit is issued by CM, the CM has to certify it at site before execution.",
+            "7. Permit Termination: Permit shall stand terminated in case of an incident, injury, or safety / permit violation.",
+            "8. Acceptance: Acceptance signifies the Permit Raiser's agreement to comply with the requirements, guidelines and conditions of this permit at all times."
+          ]
         }
       ],
       photoRequirements: makeTrainingCertificatePhotos("ptw-electrical")
