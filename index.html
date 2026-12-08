@@ -8,12 +8,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Checksheet Studio" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=20261208-ptw-revision-8" />
+    <link rel="stylesheet" href="styles.css?v=20261208-grouping-revision-9" />
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script defer src="templates.js?v=20261208-ptw-revision-8"></script>
-    <script defer src="templates-extra.js?v=20261208-ptw-revision-8"></script>
-    <script defer src="app.js?v=20261208-ptw-revision-8"></script>
+    <script defer src="templates.js?v=20261208-grouping-revision-9"></script>
+    <script defer src="templates-extra.js?v=20261208-grouping-revision-9"></script>
+    <script defer src="app.js?v=20261208-grouping-revision-9"></script>
   </head>
   <body>
     <div id="app" class="app-shell">
@@ -68,13 +68,30 @@
                 <span class="eyebrow">Field entry</span>
                 <h2>Fill and update the audit</h2>
               </div>
-              <div class="inline-actions">
-                <select id="template-select" aria-label="Choose check sheet template"></select>
-                <button class="secondary-button" id="new-audit-btn" type="button">
-                  <i data-lucide="plus"></i>
-                  New audit
-                </button>
-              </div>
+            </div>
+
+            <div class="checklist-picker" id="checklist-picker">
+              <label class="field-control">
+                Function
+                <select id="checklist-function" aria-label="Choose function"></select>
+              </label>
+              <label class="field-control" id="checklist-team-field">
+                Team
+                <select id="checklist-team" aria-label="Choose team"></select>
+              </label>
+              <label class="field-control" id="checklist-workstream-field">
+                Workstream
+                <select id="checklist-workstream" aria-label="Choose workstream"></select>
+              </label>
+              <label class="field-control">
+                Checklist
+                <select id="template-select" aria-label="Choose check sheet"></select>
+              </label>
+              <button class="secondary-button" id="new-audit-btn" type="button">
+                <i data-lucide="plus"></i>
+                New audit
+              </button>
+              <p class="empty-state hidden checklist-empty-state" id="checklist-empty-state" role="status"></p>
             </div>
 
             <section class="panel">

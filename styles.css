@@ -190,6 +190,12 @@ button {
   background: #dfeaff;
 }
 
+button:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .ghost-button {
   padding: 0 14px;
   background: #ffffff;
@@ -359,6 +365,27 @@ button svg,
 .field-control {
   display: grid;
   gap: 6px;
+}
+
+.checklist-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 1fr)) minmax(120px, auto);
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.checklist-picker .secondary-button {
+  min-height: 40px;
+  justify-content: center;
+}
+
+.checklist-empty-state {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px;
 }
 
 .field-control label,
@@ -780,6 +807,30 @@ button svg,
   gap: 10px;
 }
 
+.template-group {
+  display: grid;
+  gap: 10px;
+}
+
+.template-group > h3 {
+  margin: 20px 0 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--slate);
+  font-size: 15px;
+}
+
+.template-group-items {
+  display: grid;
+  gap: 10px;
+}
+
+.template-group-empty {
+  margin: 0;
+  padding: 14px;
+  text-align: left;
+}
+
 .template-item,
 .report-item {
   display: grid;
@@ -937,6 +988,10 @@ button svg,
   .summary-strip,
   .photo-requirements-two-up,
   .photo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .checklist-picker {
     grid-template-columns: 1fr;
   }
 

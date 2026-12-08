@@ -66,6 +66,59 @@
     Zambia: "IIZL",
     Nigeria: "IINL"
   };
+  const CHECKLIST_GROUPS = [
+    { function: "New Build", team: "QA", workstream: "Parts", templateIds: [] },
+    { function: "New Build", team: "QA", workstream: "Casting", templateIds: ["tpl-c2-civil-stage-audit-r1"] },
+    {
+      function: "New Build",
+      team: "QA",
+      workstream: "RFAI",
+      templateIds: [
+        "tpl-tower-check-sheet-a-r1-1",
+        "tpl-electrical-and-earthing-acceptance-checksheet",
+        "tpl-inventory-list",
+        "tpl-diesel-generator-acceptance-check-sheet",
+        "tpl-smps-acceptance-checksheet",
+        "tpl-sps-ats-acceptance-checksheet",
+        "tpl-rfai-document-checklist",
+        "tpl-rfai-snags-checklist",
+        "tpl-rfai-checklist",
+        "tpl-rebound-hammer-checklist",
+        "tpl-li-ion-bb-acceptance-checklist"
+      ]
+    },
+    {
+      function: "New Build",
+      team: "QA",
+      workstream: "FAT",
+      templateIds: ["tpl-c4-stage-boundary-wall-checksheet", "tpl-solar-acceptance-checksheet"]
+    },
+    {
+      function: "New Build",
+      team: "QA",
+      workstream: "Grid",
+      templateIds: ["tpl-site-electrification-acceptance-checksheet"]
+    },
+    {
+      function: "New Build",
+      team: "QA",
+      workstream: "PTW",
+      templateIds: ["tpl-ptw-height", "tpl-ptw-electrical", "tpl-ptw-excavation"]
+    },
+    {
+      function: "New Build",
+      team: "Deployment",
+      workstream: "",
+      templateIds: [
+        "tpl-c3-civil-check-sheet-a-r1",
+        "tpl-curing-checklist",
+        "tpl-site-kickoff-form-indus-infra-uganda",
+        "tpl-rtp-pole-check-sheet-a-r1"
+      ]
+    },
+    { function: "O&M", team: "", workstream: "", templateIds: [] }
+  ];
+  const QA_WORKSTREAMS = ["Parts", "Casting", "RFAI", "FAT", "Grid", "PTW"];
   const PTW_MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
@@ -415,6 +468,7 @@
   let editingTemplateId = null;
   let photoDbPromise = null;
   const photoSrcCache = new Map();
+  const checklistSelection = { function: "", team: "", workstream: "" };
 
   const els = {};
 
@@ -435,6 +489,12 @@
     els.navButtons = Array.from(document.querySelectorAll(".nav-button"));
     els.views = Array.from(document.querySelectorAll(".view"));
     els.templateSelect = document.getElementById("template-select");
+    els.checklistFunction = document.getElementById("checklist-function");
+    els.checklistTeam = document.getElementById("checklist-team");
+    els.checklistTeamField = document.getElementById("checklist-team-field");
+    els.checklistWorkstream = document.getElementById("checklist-workstream");
+    els.checklistWorkstreamField = document.getElementById("checklist-workstream-field");
+    els.checklistEmptyState = document.getElementById("checklist-empty-state");
     els.newAuditBtn = document.getElementById("new-audit-btn");
     els.saveDraftBtn = document.getElementById("save-draft-btn");
     els.exportPdfBtn = document.getElementById("export-pdf-btn");
@@ -466,15 +526,33 @@
     });
 
     els.templateSelect.addEventListener("change", () => {
+      if (!els.templateSelect.value) return;
       createSubmission(els.templateSelect.value);
       renderFill();
       renderSidebar();
     });
 
     els.newAuditBtn.addEventListener("click", () => {
-      createSubmission(els.templateSelect.value || state.templates[0].id);
+      if (!els.templateSelect.value) return;
+      createSubmission(els.templateSelect.value);
       renderFill();
       renderSidebar();
+    });
+
+    els.checklistFunction.addEventListener("change", () => {
+      checklistSelection.function = els.checklistFunction.value;
+      checklistSelection.team = "";
+      checklistSelection.workstream = "";
+      renderChecklistPicker();
+    });
+    els.checklistTeam.addEventListener("change", () => {
+      checklistSelection.team = els.checklistTeam.value;
+      checklistSelection.workstream = "";
+      renderChecklistPicker();
+    });
+    els.checklistWorkstream.addEventListener("change", () => {
+      checklistSelection.workstream = els.checklistWorkstream.value;
+      renderChecklistPicker();
     });
 
     els.saveDraftBtn.addEventListener("click", () => {
@@ -658,6 +736,100 @@
     refreshIcons();
   }
 
+  function getChecklistGroup(templateId) {
+    return CHECKLIST_GROUPS.find((group) => group.templateIds.includes(templateId)) || {
+      function: "New Build",
+      team: "Deployment",
+      workstream: "",
+      templateIds: []
+    };
+  }
+
+  function getTemplatesForGroup(group) {
+    if (group.function === "New Build" && group.team === "Deployment") {
+      const mappedIds = new Set(group.templateIds);
+      return [
+        ...group.templateIds.map((id) => state.templates.find((template) => template.id === id)).filter(Boolean),
+        ...state.templates.filter((template) => !CHECKLIST_GROUPS.some((item) => item.templateIds.includes(template.id)) && !mappedIds.has(template.id))
+      ];
+    }
+    return group.templateIds
+      .map((id) => state.templates.find((template) => template.id === id))
+      .filter(Boolean);
+  }
+
+  function renderChecklistPicker(selectedTemplateId = "") {
+    const selectedFunction = checklistSelection.function;
+    const hasNewBuild = selectedFunction === "New Build";
+    const hasTeam = hasNewBuild && Boolean(checklistSelection.team);
+    const hasQa = hasTeam && checklistSelection.team === "QA";
+
+    els.checklistFunction.innerHTML = [
+      '<option value="">Select function</option>',
+      '<option value="New Build">New Build</option>',
+      '<option value="O&M">O&amp;M</option>'
+    ].join("");
+    els.checklistFunction.value = selectedFunction;
+
+    els.checklistTeamField.classList.toggle("hidden", !hasNewBuild);
+    els.checklistTeam.innerHTML = [
+      '<option value="">Select team</option>',
+      '<option value="QA">QA</option>',
+      '<option value="Deployment">Deployment</option>'
+    ].join("");
+    els.checklistTeam.value = hasNewBuild ? checklistSelection.team : "";
+    els.checklistTeam.disabled = !hasNewBuild;
+
+    els.checklistWorkstreamField.classList.toggle("hidden", !hasQa);
+    els.checklistWorkstream.innerHTML = [
+      '<option value="">Select workstream</option>',
+      ...QA_WORKSTREAMS.map((workstream) => `<option value="${escapeAttr(workstream)}">${escapeHtml(workstream)}</option>`)
+    ].join("");
+    els.checklistWorkstream.value = hasQa ? checklistSelection.workstream : "";
+    els.checklistWorkstream.disabled = !hasQa;
+
+    let group = null;
+    if (selectedFunction === "O&M") {
+      group = CHECKLIST_GROUPS.find((item) => item.function === "O&M");
+    } else if (checklistSelection.team === "Deployment") {
+      group = CHECKLIST_GROUPS.find((item) => item.function === "New Build" && item.team === "Deployment");
+    } else if (hasQa && checklistSelection.workstream) {
+      group = CHECKLIST_GROUPS.find(
+        (item) => item.function === "New Build" && item.team === "QA" && item.workstream === checklistSelection.workstream
+      );
+    }
+
+    const matchingTemplates = group ? getTemplatesForGroup(group) : [];
+    els.templateSelect.innerHTML = [
+      '<option value="">Select checklist</option>',
+      ...matchingTemplates.map((template) =>
+        `<option value="${escapeAttr(template.id)}">${escapeHtml(template.name)}</option>`
+      )
+    ].join("");
+    els.templateSelect.value = selectedTemplateId && matchingTemplates.some((template) => template.id === selectedTemplateId)
+      ? selectedTemplateId
+      : "";
+    els.templateSelect.disabled = matchingTemplates.length === 0;
+    els.newAuditBtn.disabled = !els.templateSelect.value;
+
+    if (matchingTemplates.length) {
+      els.checklistEmptyState.textContent = "";
+      els.checklistEmptyState.classList.add("hidden");
+    } else {
+      const message = selectedFunction === "O&M"
+        ? "No O&M checklists are assigned yet."
+        : !selectedFunction
+          ? "Select a function to view its checklists."
+          : !checklistSelection.team
+            ? "Select QA or Deployment."
+            : hasQa && !checklistSelection.workstream
+              ? "Select a QA workstream."
+              : "No checklists are assigned to this group yet.";
+      els.checklistEmptyState.textContent = message;
+      els.checklistEmptyState.classList.remove("hidden");
+    }
+  }
+
   function renderFill() {
     const submission = getActiveSubmission() || createSubmission(state.templates[0].id);
     ensureSubmissionShape(submission);
@@ -667,14 +839,11 @@
       ? prefillSiteMetadataFromSavedReports(submission, submission.meta.indus_id, true)
       : null;
 
-    els.templateSelect.innerHTML = state.templates
-      .map(
-        (templateOption) =>
-          `<option value="${escapeAttr(templateOption.id)}" ${
-            templateOption.id === submission.templateId ? "selected" : ""
-          }>${escapeHtml(templateOption.name)}</option>`
-      )
-      .join("");
+    const activeGroup = getChecklistGroup(submission.templateId);
+    checklistSelection.function = activeGroup.function;
+    checklistSelection.team = activeGroup.team;
+    checklistSelection.workstream = activeGroup.workstream;
+    renderChecklistPicker(submission.templateId);
 
     const siteFieldsHeading = template.siteFieldsHeading
       ? `<h4 class="field-grid-heading">${escapeHtml(template.siteFieldsHeading)}</h4>`
@@ -1301,52 +1470,58 @@
   }
 
   function renderTemplates() {
-    els.templateList.innerHTML = state.templates
-      .map((template) => {
-        const stats = getTemplateStats(template);
-        return `
-          <article class="template-item">
-            <div>
-              <h3>${escapeHtml(template.name)}</h3>
-              <p class="muted">${escapeHtml(template.source || "Manual template")}</p>
-              <div class="tag-row">
-                <span class="tag">${stats.sections} sections</span>
-                <span class="tag">${stats.items} checkpoints</span>
-                <span class="tag">${stats.photos} photo points</span>
-                ${template.revision ? `<span class="tag">${escapeHtml(template.revision)}</span>` : ""}
-              </div>
-            </div>
-            <div class="row-actions">
-              <button class="ghost-button" type="button" data-template-action="edit" data-template-id="${escapeAttr(
-                template.id
-              )}">
-                <i data-lucide="pencil"></i>
-                Edit
-              </button>
-              <button class="secondary-button" type="button" data-template-action="copy" data-template-id="${escapeAttr(
-                template.id
-              )}">
-                <i data-lucide="copy"></i>
-                Copy
-              </button>
-              <button class="ghost-button" type="button" data-template-action="download" data-template-id="${escapeAttr(
-                template.id
-              )}">
-                <i data-lucide="download"></i>
-                JSON
-              </button>
-              ${
-                template.id === defaultTemplate.id
-                  ? ""
-                  : `<button class="danger-button" type="button" data-template-action="delete" data-template-id="${escapeAttr(
-                      template.id
-                    )}"><i data-lucide="trash-2"></i>Delete</button>`
-              }
-            </div>
-          </article>
-        `;
-      })
-      .join("");
+    els.templateList.innerHTML = CHECKLIST_GROUPS.map((group) => {
+      const templates = getTemplatesForGroup(group);
+      const heading = [group.function, group.team, group.workstream].filter(Boolean).join(" / ");
+      const contents = templates.length
+        ? templates.map((template) => {
+            const stats = getTemplateStats(template);
+            return `
+              <article class="template-item">
+                <div>
+                  <h3>${escapeHtml(template.name)}</h3>
+                  <p class="muted">${escapeHtml(template.source || "Manual template")}</p>
+                  <div class="tag-row">
+                    <span class="tag">${stats.sections} sections</span>
+                    <span class="tag">${stats.items} checkpoints</span>
+                    <span class="tag">${stats.photos} photo points</span>
+                    ${template.revision ? `<span class="tag">${escapeHtml(template.revision)}</span>` : ""}
+                  </div>
+                </div>
+                <div class="row-actions">
+                  <button class="ghost-button" type="button" data-template-action="edit" data-template-id="${escapeAttr(
+                    template.id
+                  )}">
+                    <i data-lucide="pencil"></i>
+                    Edit
+                  </button>
+                  <button class="secondary-button" type="button" data-template-action="copy" data-template-id="${escapeAttr(
+                    template.id
+                  )}">
+                    <i data-lucide="copy"></i>
+                    Copy
+                  </button>
+                  <button class="ghost-button" type="button" data-template-action="download" data-template-id="${escapeAttr(
+                    template.id
+                  )}">
+                    <i data-lucide="download"></i>
+                    JSON
+                  </button>
+                  ${
+                    template.id === defaultTemplate.id
+                      ? ""
+                      : `<button class="danger-button" type="button" data-template-action="delete" data-template-id="${escapeAttr(
+                          template.id
+                        )}"><i data-lucide="trash-2"></i>Delete</button>`
+                  }
+                </div>
+              </article>
+            `;
+          })
+        .join("")
+        : `<p class="empty-state template-group-empty">${group.function === "O&M" ? "No O&amp;M checklists are assigned yet." : "No checklists assigned yet."}</p>`;
+      return `<section class="template-group"><h3>${escapeHtml(heading)}</h3><div class="template-group-items">${contents}</div></section>`;
+    }).join("");
 
     els.templateList.querySelectorAll("[data-template-action]").forEach((button) => {
       button.addEventListener("click", () => handleTemplateAction(button.dataset.templateAction, button.dataset.templateId));
