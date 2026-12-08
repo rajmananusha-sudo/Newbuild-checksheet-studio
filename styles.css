@@ -350,6 +350,12 @@ button svg,
   gap: 14px;
 }
 
+.field-grid-heading {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+}
+
 .field-control {
   display: grid;
   gap: 6px;
@@ -918,6 +924,12 @@ button svg,
     grid-template-columns: repeat(2, 1fr);
     gap: 6px 14px;
     font-size: 11px;
+  }
+
+  .print-meta-heading {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 12px;
   }
 
   .print-summary {

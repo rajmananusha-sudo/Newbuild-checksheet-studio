@@ -11,7 +11,10 @@
     "tpl-rfai-checklist": 1,
     "tpl-rfai-snags-checklist": 1,
     [REBOUND_HAMMER_TEMPLATE_ID]: 1,
-    "tpl-curing-checklist": 1
+    "tpl-curing-checklist": 1,
+    "tpl-ptw-height": 1,
+    "tpl-ptw-electrical": 1,
+    "tpl-ptw-excavation": 1
   };
   const TEMPLATE_FIELD_OMISSIONS = {
     "tpl-rfai-checklist": ["audit_start_time", "audit_end_time"],
@@ -52,6 +55,16 @@
       limit: 1
     }
   ];
+  const PTW_TEMPLATE_CONFIG = {
+    "tpl-ptw-height": { activity: "Height" },
+    "tpl-ptw-electrical": { activity: "Electrical" },
+    "tpl-ptw-excavation": { activity: "Excavation" }
+  };
+  const PTW_MONTH_NAMES = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+  const PTW_SERIALS_STORAGE_KEY = "civil-checksheet-ptw-serials-v1";
   const IN_TIME_PHOTO_TITLE = "Photograph 1 - In Time Photo & Site Safety";
   const IN_TIME_PTW_PHOTO_TITLE = "Photograph 1 - In Time Photo, Site Safety & PTW Number";
   const IN_TIME_PHOTO_REQUIREMENT =
@@ -465,9 +478,9 @@
     });
 
     els.exportPdfBtn.addEventListener("click", async () => {
-      persistActiveSubmission();
       const submission = getActiveSubmission();
-      if (!submission) return;
+      if (!submission || !validatePtwRequiredFields(submission)) return;
+      persistActiveSubmission();
       await renderPrintReport(submission);
       setTimeout(() => window.print(), 100);
     });
@@ -658,14 +671,18 @@
       )
       .join("");
 
-    els.auditMeta.innerHTML = template.siteFields
+    const siteFieldsHeading = template.siteFieldsHeading
+      ? `<h4 class="field-grid-heading">${escapeHtml(template.siteFieldsHeading)}</h4>`
+      : "";
+    els.auditMeta.innerHTML = siteFieldsHeading + template.siteFields
       .map((field) => renderMetaField(field, submission.meta[field.id] || ""))
       .join("") + (supportsMetadataPrefill
         ? `<p class="field-status" data-metadata-prefill-status role="status">${escapeHtml(metadataPrefill ? metadataPrefillMessage(metadataPrefill) : "")}</p>`
         : "");
 
     els.auditMeta.querySelectorAll("[data-meta]").forEach((input) => {
-      const eventName = input.tagName === "SELECT" ? "change" : "input";
+      const isPtwPartnerField = PTW_TEMPLATE_CONFIG[template.id] && input.dataset.meta === "tsp_name";
+      const eventName = input.tagName === "SELECT" || isPtwPartnerField ? "change" : "input";
       input.addEventListener(eventName, () => {
         updateMetaField(submission, input);
       });
@@ -768,9 +785,66 @@
     } else {
       submission.meta[fieldId] = input.value;
     }
+    if (fieldId === "tsp_name" && PTW_TEMPLATE_CONFIG[submission.templateId]) {
+      syncGeneratedPtwNumber(submission);
+      const numberField = els.auditMeta.querySelector('[data-meta="ptw_number"]');
+      if (numberField) numberField.value = submission.meta.ptw_number || "";
+    }
     updateSubmissionTitle(submission);
     persistActiveSubmission(false);
     renderSidebar();
+  }
+
+  function syncGeneratedPtwNumber(submission) {
+    const config = PTW_TEMPLATE_CONFIG[submission.templateId];
+    if (!config) return;
+    submission.meta ||= {};
+    submission.meta.activity_type = config.activity;
+    const partner = String(submission.meta.tsp_name || "").trim().replace(/[\\/]+/g, "-").replace(/\s+/g, " ");
+    if (!partner) {
+      submission.meta.ptw_number = "";
+      return;
+    }
+
+    const identityPrefix = `IIUL/${config.activity}/${partner}/`;
+    if (String(submission.meta.ptw_number || "").startsWith(identityPrefix)) return;
+
+    const now = new Date();
+    const prefix = `${identityPrefix}${PTW_MONTH_NAMES[now.getMonth()]}/${now.getFullYear()}`;
+    const usedSerials = (state.submissions || [])
+      .filter((candidate) => candidate.id !== submission.id)
+      .map((candidate) => String(candidate.meta?.ptw_number || ""))
+      .filter((number) => number.startsWith(`${prefix}/`))
+      .map((number) => Number(number.slice(prefix.length + 1)))
+      .filter((serial) => Number.isSafeInteger(serial) && serial > 0);
+    let serialHistory = {};
+    try {
+      serialHistory = JSON.parse(localStorage.getItem(PTW_SERIALS_STORAGE_KEY) || "{}");
+    } catch {
+      serialHistory = {};
+    }
+    if (!serialHistory || typeof serialHistory !== "object") serialHistory = {};
+    const nextSerialValue = Math.max(0, Number(serialHistory[prefix]) || 0, ...usedSerials) + 1;
+    serialHistory[prefix] = nextSerialValue;
+    try {
+      localStorage.setItem(PTW_SERIALS_STORAGE_KEY, JSON.stringify(serialHistory));
+    } catch {
+      // Keep the generated number usable if browser storage is unavailable.
+    }
+    const nextSerial = String(nextSerialValue).padStart(3, "0");
+    submission.meta.ptw_number = `${prefix}/${nextSerial}`;
+  }
+
+  function validatePtwRequiredFields(submission, focusMissing = true) {
+    if (!PTW_TEMPLATE_CONFIG[submission.templateId]) return true;
+    ensureSubmissionShape(submission);
+    const missing = submission.templateSnapshot.siteFields.filter((field) =>
+      field.required && !String(submission.meta[field.id] || "").trim()
+    );
+    if (!missing.length) return true;
+    toast(`Complete required PTW fields: ${missing.map((field) => field.label).join(", ")}. Enter Partner/TSP Name to generate the PTW Number.`);
+    if (focusMissing) els.auditMeta.querySelector(`[data-meta="${missing[0].id}"]`)?.focus();
+    return false;
   }
 
   function prefillSiteMetadataFromSavedReports(submission, indusId, onlyFillEmpty) {
@@ -850,6 +924,22 @@
           </div>
         `)
         .join("");
+    }
+    if (PTW_TEMPLATE_CONFIG[submission.templateId]) {
+      const stats = getStats(submission);
+      return [
+        ["Total", stats.total],
+        ["Yes", stats.yes],
+        ["No", stats.no],
+        ["N/A", stats.na],
+        ["Pending", stats.pending],
+        ["Photos", stats.photos]
+      ].map(([label, value]) => `
+        <div class="summary-item">
+          <strong>${value}</strong>
+          <span>${label}</span>
+        </div>
+      `).join("");
     }
     const stats = getStats(submission);
     const summary = [
@@ -1215,6 +1305,8 @@
                   ? `<span class="tag">${stats.daysDocumented}/${stats.total} days</span><span class="tag">${stats.compliancePercent.toFixed(1)}% compliance</span>`
                   : submission.templateId === REBOUND_HAMMER_TEMPLATE_ID
                     ? `<span class="tag">${stats.ok}/${stats.total} areas complete</span><span class="tag">${stats.pending} Awaiting Readings</span>`
+                    : PTW_TEMPLATE_CONFIG[submission.templateId]
+                      ? `<span class="tag">${stats.yes} Yes</span><span class="tag">${stats.no} No</span><span class="tag">${stats.pending} Pending</span>`
                     : `<span class="tag">${stats.ok}/${stats.total} OK</span><span class="tag">${stats.notOk} Not OK</span><span class="tag">${stats.pending} Pending</span>`}
                 <span class="tag">${stats.photos} Photos</span>
               </div>
@@ -1255,6 +1347,13 @@
       render();
     }
     if (action === "pdf") {
+      if (!validatePtwRequiredFields(submission, false)) {
+        state.activeSubmissionId = reportId;
+        saveState();
+        activeTab = "fill";
+        render();
+        return;
+      }
       await renderPrintReport(submission);
       setTimeout(() => window.print(), 100);
     }
@@ -1264,6 +1363,11 @@
       copy.title = `${submission.title || "Audit"} Copy`;
       copy.createdAt = new Date().toISOString();
       copy.updatedAt = copy.createdAt;
+      if (PTW_TEMPLATE_CONFIG[copy.templateId]) {
+        copy.meta ||= {};
+        copy.meta.ptw_number = "";
+        syncGeneratedPtwNumber(copy);
+      }
       state.submissions.push(copy);
       state.activeSubmissionId = copy.id;
       saveState();
@@ -1316,6 +1420,7 @@
         submission.meta[field.id] = "";
       }
     });
+    syncGeneratedPtwNumber(submission);
 
     submission.templateSnapshot.sections.forEach((section) => {
       section.items.forEach((item) => {
@@ -1627,6 +1732,21 @@
         compliancePercent: daysDocumented / complianceDenominator * 100
       };
     }
+    if (PTW_TEMPLATE_CONFIG[submission.templateId]) {
+      const items = submission.templateSnapshot.sections.flatMap((section) => section.items);
+      const responses = items.map((item) => getItemResponse(submission, item.id));
+      const yes = responses.filter((response) => response.status === "Yes").length;
+      const no = responses.filter((response) => response.status === "No").length;
+      const na = responses.filter((response) => response.status === "N/A").length;
+      return {
+        total: items.length,
+        yes,
+        no,
+        na,
+        pending: Math.max(0, items.length - yes - no - na),
+        photos: reqPhotos
+      };
+    }
     const responses = Object.values(submission.itemResponses || {});
     const total = submission.templateSnapshot.sections.reduce((sum, section) => sum + section.items.length, 0);
     const ok = responses.filter((response) => response.status === "OK").length;
@@ -1680,6 +1800,14 @@
         ]
       : submission.templateId === REBOUND_HAMMER_TEMPLATE_ID
         ? [["Complete", `${stats.ok}/${stats.total}`], ["Photos", stats.photos]]
+        : PTW_TEMPLATE_CONFIG[submission.templateId]
+          ? [
+              ["Yes", stats.yes],
+              ["No", stats.no],
+              ["N/A", stats.na],
+              ["Pending", stats.pending],
+              ["Photos", stats.photos]
+            ]
         : [
             ["OK", stats.ok],
             ["Not OK", stats.notOk],
@@ -1991,6 +2119,9 @@
     const metaRows = template.siteFields
       .map((field) => `<div><strong>${escapeHtml(field.label)}:</strong> ${escapeHtml(submission.meta[field.id] || "-")}</div>`)
       .join("");
+    const metaHeading = template.siteFieldsHeading
+      ? `<h2 class="print-meta-heading">${escapeHtml(template.siteFieldsHeading)}</h2>`
+      : "";
     const sectionHtml = template.sections
       .map((section) => {
         if (section.items.some((item) => item.readingCount)) {
@@ -2104,6 +2235,15 @@
             ["Awaiting Readings", stats.pending],
             ["Photos", stats.photos]
           ]
+        : PTW_TEMPLATE_CONFIG[template.id]
+          ? [
+              ["Total", stats.total],
+              ["Yes", stats.yes],
+              ["No", stats.no],
+              ["N/A", stats.na],
+              ["Pending", stats.pending],
+              ["Photos", stats.photos]
+            ]
         : [
             ["Total", stats.total],
             ["OK", stats.ok],
@@ -2122,6 +2262,7 @@
       <div class="print-cover">
         <h1>${escapeHtml(template.name)}</h1>
         <div class="print-meta">
+          ${metaHeading}
           ${metaRows}
           <div><strong>Report Generated:</strong> ${escapeHtml(formatDateTime(new Date().toISOString()))}</div>
           <div><strong>Draft Last Updated:</strong> ${escapeHtml(formatDateTime(submission.updatedAt))}</div>
