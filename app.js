@@ -67,7 +67,6 @@
     Nigeria: "IINL"
   };
   const CHECKLIST_GROUPS = [
-    { function: "New Build", team: "QA", workstream: "Parts", templateIds: [] },
     { function: "New Build", team: "QA", workstream: "Casting", templateIds: ["tpl-c2-civil-stage-audit-r1"] },
     {
       function: "New Build",
@@ -101,12 +100,6 @@
     },
     {
       function: "New Build",
-      team: "QA",
-      workstream: "PTW",
-      templateIds: ["tpl-ptw-height", "tpl-ptw-electrical", "tpl-ptw-excavation"]
-    },
-    {
-      function: "New Build",
       team: "Deployment",
       workstream: "",
       templateIds: [
@@ -116,9 +109,15 @@
         "tpl-rtp-pole-check-sheet-a-r1"
       ]
     },
+    {
+      function: "New Build",
+      team: "PTW",
+      workstream: "",
+      templateIds: ["tpl-ptw-height", "tpl-ptw-electrical", "tpl-ptw-excavation"]
+    },
     { function: "O&M", team: "", workstream: "", templateIds: [] }
   ];
-  const QA_WORKSTREAMS = ["Parts", "Casting", "RFAI", "FAT", "Grid", "PTW"];
+  const QA_WORKSTREAMS = ["Casting", "RFAI", "FAT", "Grid"];
   const PTW_MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
@@ -775,7 +774,8 @@
     els.checklistTeam.innerHTML = [
       '<option value="">Select team</option>',
       '<option value="QA">QA</option>',
-      '<option value="Deployment">Deployment</option>'
+      '<option value="Deployment">Deployment</option>',
+      '<option value="PTW">PTW</option>'
     ].join("");
     els.checklistTeam.value = hasNewBuild ? checklistSelection.team : "";
     els.checklistTeam.disabled = !hasNewBuild;
@@ -793,6 +793,8 @@
       group = CHECKLIST_GROUPS.find((item) => item.function === "O&M");
     } else if (checklistSelection.team === "Deployment") {
       group = CHECKLIST_GROUPS.find((item) => item.function === "New Build" && item.team === "Deployment");
+    } else if (checklistSelection.team === "PTW") {
+      group = CHECKLIST_GROUPS.find((item) => item.function === "New Build" && item.team === "PTW");
     } else if (hasQa && checklistSelection.workstream) {
       group = CHECKLIST_GROUPS.find(
         (item) => item.function === "New Build" && item.team === "QA" && item.workstream === checklistSelection.workstream
@@ -821,7 +823,7 @@
         : !selectedFunction
           ? "Select a function to view its checklists."
           : !checklistSelection.team
-            ? "Select QA or Deployment."
+            ? "Select QA, Deployment, or PTW."
             : hasQa && !checklistSelection.workstream
               ? "Select a QA workstream."
               : "No checklists are assigned to this group yet.";
