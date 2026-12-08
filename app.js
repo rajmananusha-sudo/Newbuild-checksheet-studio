@@ -64,7 +64,6 @@
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
   ];
-  const PTW_SERIALS_STORAGE_KEY = "civil-checksheet-ptw-serials-v1";
   const IN_TIME_PHOTO_TITLE = "Photograph 1 - In Time Photo & Site Safety";
   const IN_TIME_PTW_PHOTO_TITLE = "Photograph 1 - In Time Photo, Site Safety & PTW Number";
   const IN_TIME_PHOTO_REQUIREMENT =
@@ -681,8 +680,8 @@
         : "");
 
     els.auditMeta.querySelectorAll("[data-meta]").forEach((input) => {
-      const isPtwPartnerField = PTW_TEMPLATE_CONFIG[template.id] && input.dataset.meta === "tsp_name";
-      const eventName = input.tagName === "SELECT" || isPtwPartnerField ? "change" : "input";
+      const isPtwNumberPart = PTW_TEMPLATE_CONFIG[template.id] && ["tsp_name", "ptw_serial"].includes(input.dataset.meta);
+      const eventName = input.tagName === "SELECT" || isPtwNumberPart ? "change" : "input";
       input.addEventListener(eventName, () => {
         updateMetaField(submission, input);
       });
@@ -785,7 +784,7 @@
     } else {
       submission.meta[fieldId] = input.value;
     }
-    if (fieldId === "tsp_name" && PTW_TEMPLATE_CONFIG[submission.templateId]) {
+    if (["tsp_name", "ptw_serial"].includes(fieldId) && PTW_TEMPLATE_CONFIG[submission.templateId]) {
       syncGeneratedPtwNumber(submission);
       const numberField = els.auditMeta.querySelector('[data-meta="ptw_number"]');
       if (numberField) numberField.value = submission.meta.ptw_number || "";
@@ -801,38 +800,19 @@
     submission.meta ||= {};
     submission.meta.activity_type = config.activity;
     const partner = String(submission.meta.tsp_name || "").trim().replace(/[\\/]+/g, "-").replace(/\s+/g, " ");
-    if (!partner) {
+    const serial = String(submission.meta.ptw_serial || "").trim();
+    if (!partner || !/^\d+$/.test(serial)) {
       submission.meta.ptw_number = "";
       return;
     }
 
     const identityPrefix = `IIUL/${config.activity}/${partner}/`;
-    if (String(submission.meta.ptw_number || "").startsWith(identityPrefix)) return;
+    const formattedSerial = serial.padStart(3, "0");
+    const existingNumber = String(submission.meta.ptw_number || "");
+    if (existingNumber.startsWith(identityPrefix) && existingNumber.endsWith(`/${formattedSerial}`)) return;
 
     const now = new Date();
-    const prefix = `${identityPrefix}${PTW_MONTH_NAMES[now.getMonth()]}/${now.getFullYear()}`;
-    const usedSerials = (state.submissions || [])
-      .filter((candidate) => candidate.id !== submission.id)
-      .map((candidate) => String(candidate.meta?.ptw_number || ""))
-      .filter((number) => number.startsWith(`${prefix}/`))
-      .map((number) => Number(number.slice(prefix.length + 1)))
-      .filter((serial) => Number.isSafeInteger(serial) && serial > 0);
-    let serialHistory = {};
-    try {
-      serialHistory = JSON.parse(localStorage.getItem(PTW_SERIALS_STORAGE_KEY) || "{}");
-    } catch {
-      serialHistory = {};
-    }
-    if (!serialHistory || typeof serialHistory !== "object") serialHistory = {};
-    const nextSerialValue = Math.max(0, Number(serialHistory[prefix]) || 0, ...usedSerials) + 1;
-    serialHistory[prefix] = nextSerialValue;
-    try {
-      localStorage.setItem(PTW_SERIALS_STORAGE_KEY, JSON.stringify(serialHistory));
-    } catch {
-      // Keep the generated number usable if browser storage is unavailable.
-    }
-    const nextSerial = String(nextSerialValue).padStart(3, "0");
-    submission.meta.ptw_number = `${prefix}/${nextSerial}`;
+    submission.meta.ptw_number = `${identityPrefix}${PTW_MONTH_NAMES[now.getMonth()]}/${now.getFullYear()}/${formattedSerial}`;
   }
 
   function validatePtwRequiredFields(submission, focusMissing = true) {
@@ -841,8 +821,13 @@
     const missing = submission.templateSnapshot.siteFields.filter((field) =>
       field.required && !String(submission.meta[field.id] || "").trim()
     );
+    if (submission.meta.ptw_serial && !/^\d+$/.test(String(submission.meta.ptw_serial).trim())) {
+      toast("PTW Serial Number must contain digits only.");
+      if (focusMissing) els.auditMeta.querySelector('[data-meta="ptw_serial"]')?.focus();
+      return false;
+    }
     if (!missing.length) return true;
-    toast(`Complete required PTW fields: ${missing.map((field) => field.label).join(", ")}. Enter Partner/TSP Name to generate the PTW Number.`);
+    toast(`Complete required PTW fields: ${missing.map((field) => field.label).join(", ")}. Enter the serial number to generate the PTW Number.`);
     if (focusMissing) els.auditMeta.querySelector(`[data-meta="${missing[0].id}"]`)?.focus();
     return false;
   }
@@ -963,6 +948,19 @@
   }
 
   function renderSection(section, submission) {
+    if (section.informational) {
+      return `
+        <section class="section-block">
+          <div class="section-title">
+            <div>
+              <h3>${escapeHtml(section.title)}</h3>
+              ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+    const checkpointCount = section.items.filter((item) => !item.commentOnly).length;
     return `
       <section class="section-block">
         <div class="section-title">
@@ -970,7 +968,7 @@
             <h3>${escapeHtml(section.title)}</h3>
             ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
           </div>
-          <span class="tag">${section.items.length} checkpoints</span>
+          ${checkpointCount ? `<span class="tag">${checkpointCount} checkpoints</span>` : ""}
         </div>
         <div class="checkpoint-list">
           ${section.items.map((item) => renderCheckpoint(section, item, submission)).join("")}
@@ -989,28 +987,32 @@
         item.id
       )}">
         <div class="checkpoint-main">
-          <div class="checkpoint-kicker">
-            <span class="checkpoint-id">${escapeHtml(item.id)}</span>
-            ${readingCount ? "" : statusPill(response.status)}
-          </div>
-          <h4>${escapeHtml(item.item)}</h4>
+          ${item.commentOnly ? "" : `
+            <div class="checkpoint-kicker">
+              <span class="checkpoint-id">${escapeHtml(item.id)}</span>
+              ${readingCount ? "" : statusPill(response.status)}
+            </div>
+            <h4>${escapeHtml(item.item)}</h4>
+          `}
           ${item.descriptionLabel ? `
             <label class="checkpoint-description-control">
               <span>${escapeHtml(item.descriptionLabel)}</span>
               <textarea data-response-field="description" placeholder="Write ${escapeAttr(item.descriptionLabel.toLowerCase())}">${escapeHtml(response.description || "")}</textarea>
             </label>
           ` : ""}
-          <p class="checkpoint-criteria">${escapeHtml(item.criteria)}</p>
+          ${item.criteria ? `<p class="checkpoint-criteria">${escapeHtml(item.criteria)}</p>` : ""}
         </div>
         ${readingCount ? renderReadingControls(item, response) : `
           <div class="checkpoint-control">
-            <label>Status</label>
-            <select data-response-field="status">
-              ${statusOptions.map(
-                (option) =>
-                  `<option value="${escapeAttr(option)}" ${response.status === option ? "selected" : ""}>${escapeHtml(option)}</option>`
-              ).join("")}
-            </select>
+            ${item.commentOnly ? "" : `
+              <label>Status</label>
+              <select data-response-field="status">
+                ${statusOptions.map(
+                  (option) =>
+                    `<option value="${escapeAttr(option)}" ${response.status === option ? "selected" : ""}>${escapeHtml(option)}</option>`
+                ).join("")}
+              </select>
+            `}
             <label>${escapeHtml(fieldLabel)}</label>
             <textarea data-response-field="remarks" placeholder="${escapeAttr(fieldLabel)}">${escapeHtml(
               response.remarks || ""
@@ -1365,6 +1367,7 @@
       copy.updatedAt = copy.createdAt;
       if (PTW_TEMPLATE_CONFIG[copy.templateId]) {
         copy.meta ||= {};
+        copy.meta.ptw_serial = "";
         copy.meta.ptw_number = "";
         syncGeneratedPtwNumber(copy);
       }
@@ -1733,7 +1736,7 @@
       };
     }
     if (PTW_TEMPLATE_CONFIG[submission.templateId]) {
-      const items = submission.templateSnapshot.sections.flatMap((section) => section.items);
+      const items = submission.templateSnapshot.sections.flatMap((section) => section.items).filter((item) => !item.commentOnly);
       const responses = items.map((item) => getItemResponse(submission, item.id));
       const yes = responses.filter((response) => response.status === "Yes").length;
       const no = responses.filter((response) => response.status === "No").length;
@@ -1748,7 +1751,8 @@
       };
     }
     const responses = Object.values(submission.itemResponses || {});
-    const total = submission.templateSnapshot.sections.reduce((sum, section) => sum + section.items.length, 0);
+    const statusItems = submission.templateSnapshot.sections.flatMap((section) => section.items).filter((item) => !item.commentOnly);
+    const total = statusItems.length;
     const ok = responses.filter((response) => response.status === "OK").length;
     const notOk = responses.filter((response) => response.status === "Not OK").length;
     const na = responses.filter((response) => response.status === "N/A").length;
@@ -1984,6 +1988,7 @@
       id: section.id || slugify(section.title || `section-${sectionIndex + 1}`),
       title: section.title || `Section ${sectionIndex + 1}`,
       description: section.description || "",
+      informational: Boolean(section.informational),
       items: (section.items || []).map((item, itemIndex) => ({
         id: String(item.id || `${sectionIndex + 1}.${itemIndex + 1}`),
         item: item.item || item.name || `Checkpoint ${itemIndex + 1}`,
@@ -1993,6 +1998,7 @@
         readingCount: Math.max(0, Math.floor(Number(item.readingCount) || 0)),
         averageLabel: item.averageLabel || "Average Point",
         curveValueLabel: item.curveValueLabel || "",
+        commentOnly: Boolean(item.commentOnly),
         statusOptions: Array.isArray(item.statusOptions) ? item.statusOptions.map(String).filter(Boolean) : []
       }))
     }));
@@ -2124,6 +2130,14 @@
       : "";
     const sectionHtml = template.sections
       .map((section) => {
+        if (section.informational) {
+          return `
+            <section class="print-section print-info-section">
+              <h2>${escapeHtml(section.title)}</h2>
+              ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
+            </section>
+          `;
+        }
         if (section.items.some((item) => item.readingCount)) {
           const rows = section.items.map((item) => {
             const response = getItemResponse(submission, item.id);
@@ -2162,7 +2176,7 @@
               <tr>
                 <td>${escapeHtml(item.id)}</td>
                 <td><strong>${escapeHtml(item.item)}</strong><br />${escapeHtml(item.criteria)}</td>
-                <td>${escapeHtml(response.status || "Pending")}</td>
+                <td>${escapeHtml(item.commentOnly ? "-" : response.status || "Pending")}</td>
                 <td>${escapeHtml(remarks || "-")}</td>
               </tr>
             `;

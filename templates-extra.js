@@ -20,7 +20,17 @@
     { id: "indus_id", label: "Indus ID", type: "text", required: true },
     { id: "activity_type", label: "Type of Activity", type: "text", readOnly: true },
     { id: "tsp_name", label: "Partner/TSP Name", type: "text", required: true },
+    { id: "ptw_serial", label: "PTW Serial Number", type: "text", required: true },
     { id: "ptw_number", label: "PTW Number (Auto-generated)", type: "text", required: true, readOnly: true },
+    {
+      id: "country",
+      label: "Country",
+      type: "select",
+      options: ["Uganda", "Zambia", "Nigeria"],
+      required: true,
+      allowOther: true,
+      otherLabel: "Enter country"
+    },
     ...fields
   ];
   const makeTrainingCertificatePhotos = (prefix) => Array.from({ length: 6 }, (_, index) => ({
@@ -407,14 +417,11 @@
       source: "Height PTW.pdf - ITL / Corp / ESH / F / 00 / HWP",
       siteFieldsMode: "exact",
       photoLimit: 1,
-      siteFieldsHeading: "Section 1: To be filled by Contractor / Permit Raiser | ITL / Corp / ESH / F / 00 / HWP | Release Date 02/09/2011",
+      siteFieldsHeading: "Section 1: To be filled by Partner Permit Raiser",
       siteFields: makePtwSiteFields([
-        { id: "circle", label: "Circle", type: "text" },
-        { id: "cluster", label: "Cluster", type: "text" },
-        { id: "work_location", label: "Location of Work", type: "text" },
-        { id: "contractor_company", label: "Contractor Company Name", type: "text" },
-        { id: "company_name", label: "Company", type: "text" },
-        { id: "manager_name", label: "Manager Name", type: "text" },
+        { id: "work_location", label: "Site Name", type: "text" },
+        { id: "permit_date", label: "Date of Issue", type: "date" },
+        { id: "esh_representative_name", label: "ESH Representative Name", type: "text" },
         { id: "contact_number", label: "Contact No.", type: "tel" },
         {
           id: "work_activity",
@@ -429,13 +436,11 @@
       sections: [
         {
           id: "height-permit-issuer",
-          title: "Section 2: To be Filled by Permit Issuer",
-          items: makePtwItems([
-            ["height-issuer-declaration", "Permit Issuer Declaration", "I hereby declare that the person identified on this permit is authorized to carry out the work at height subject to the terms and conditions of this permit."],
-            ["height-permit-period", "Permit Period", "Permit is valid for 7 days only. Record the date and time from which the permit is valid (the source form shows 5 PM)."],
-            ["height-issuer-details", "Details of Permit Issuer", "Record the Permit Issuer Name and Contact."],
-            ["height-cluster-manager", "Cluster Manager", "Record Cluster Manager Sign / Name."]
-          ], "Date / Time / Name / Contact / Signature")
+          title: "Section 2: Permit Issuer / Project Manager Comments",
+          description: "The permit is valid only on the Date of Issue. No additional days are permitted. The permit issuer confirms the work is authorized subject to the permit conditions.",
+          items: [
+            { id: "height-permit-comment", item: "Comment", criteria: "", inputLabel: "Comment", commentOnly: true }
+          ]
         },
         {
           id: "height-power-lines",
@@ -554,28 +559,22 @@
         {
           id: "height-release-authorization",
           title: "Section 4: Permit Release and Authorization (To be Filled by Permit Authorizer)",
-          items: makePtwItems([
-            ["height-vendor-release", "Vendor Supervisor / Manager Declaration", "I hereby declare that work will be carried out in safe condition only, and all precautions provided above will be fully observed all time. Record Vendor Supervisor / Manager name and signature."],
-            ["height-indus-authorization", "Indus Manager / Supervisor Authorization", "The work at height described above is in my opinion in a safe condition for the work to be done, provided that the precautions above are fully observed all time. Record Indus Manager / Supervisor name and signature."]
-          ], "Name / Signature")
+          informational: true,
+          description: "Comment: I hereby declare that work will be carried out in safe condition only, and all precautions provided above will be fully observed all time. The work at height described above is in my opinion in a safe condition for the work to be done, provided that the precautions above are fully observed all time."
         },
         {
           id: "height-daily-certification",
           title: "Section 5: Certification (To be Filled Daily by Vendor Site Supervisor)",
           description: "I agree to work within the conditions indicated on this permit and accept the responsibility as the person directly in charge of the work. I declare that all work at height will be carried out in accordance with the requirements of this Work Permit System.",
           items: makePtwItems([
-            ["height-certification-day-1", "Daily Certification Entry 1", "Record Date, Name and Signature."],
-            ["height-certification-day-2", "Daily Certification Entry 2", "Record Date, Name and Signature."]
+            ["height-self-certification", "Self Certification Entry", "Record Date, Name and Signature."]
           ], "Date / Name / Signature")
         },
         {
           id: "height-inspection-compliance",
           title: "Section 6: Inspection / Compliance",
-          description: "To be completed by the person inspecting the site / auditing permit compliance. I have checked the permit compliance and found (tick the appropriate box):",
-          items: makePtwItems([
-            ["height-compliance-fulfilled", "Permit Conditions and Requirements Fulfilled", "Permit conditions and requirements are fulfilled. Record inspector Name, Sign and Date."],
-            ["height-compliance-violated", "Permit Conditions Violated / Work Stopped", "Permit conditions and requirements are violated; hence I have stopped the work and informed the ESH Manager. Record inspector Name, Sign and Date."]
-          ], "Inspector Name / Signature / Date")
+          informational: true,
+          description: "Comment: To be completed by the person inspecting the site / auditing permit compliance. I have checked the permit compliance and found (tick the appropriate box): permit conditions and requirements are fulfilled, or permit conditions and requirements are violated; hence work has been stopped and the ESH Manager informed."
         }
       ],
       photoRequirements: makeTrainingCertificatePhotos("ptw-height")
@@ -587,16 +586,13 @@
       source: "PTW ELECTRICAL.pdf",
       siteFieldsMode: "exact",
       photoLimit: 1,
-      siteFieldsHeading: "PROCESS FOR WORK PERMIT | Section 1: Electrical Work Permit - ITL/Corp/ESH/F/00/EWP",
+      siteFieldsHeading: "Section 1: To be filled by Partner Permit Raiser",
       siteFields: makePtwSiteFields([
-        { id: "circle", label: "Circle", type: "text" },
-        { id: "cluster", label: "Cluster", type: "text" },
         { id: "permit_date", label: "Date", type: "date" },
         { id: "permit_raiser_name", label: "Name of Permit Raiser", type: "text" },
         { id: "contact_number", label: "Contact No.", type: "tel" },
-        { id: "company_name", label: "Name of Company", type: "text" },
         { id: "company_category", label: "Company Type", type: "select", options: ["OME", "SME", "TSP", "Other"] },
-        { id: "site_name_id", label: "Site Name / ID", type: "text" },
+        { id: "site_name", label: "Site Name", type: "text" },
         { id: "work_description", label: "Work to be Done", type: "textarea" },
         { id: "equipment_involved", label: "Name of Equipment(s) Involved", type: "textarea" },
         { id: "authorized_persons", label: "Authorized Persons (Name & Signature)", type: "textarea" },
@@ -698,7 +694,7 @@
             ["electrical-guideline-one-day", "2. Permit Validity", "Permit shall be valid for one day and for specified time."],
             ["electrical-guideline-extension", "3. Permit Extension", "Permit can be extended for the same day for specified time."],
             ["electrical-guideline-extension-check", "4. Extension Checks", "Extension can be issued after checking the requirements are still valid and being complied with."],
-            ["electrical-guideline-authorized-issuers", "5. Authorized Permit Issuers", "Cluster Manager - all electrical activities. Indus Supervisor - equipment servicing / maintenance, DG, AC, PIU, etc."],
+            ["electrical-guideline-authorized-issuers", "5. Authorized Permit Issuers", "Project Manager - all electrical activities. Indus Supervisor - equipment servicing / maintenance, DG, AC, PIU, etc."],
             ["electrical-guideline-role-meanings", "6. Meaning of Permit Roles", "Permit Raiser - Person / Vendor intending to execute electrical work. Permit Certifier - Indus Supervisor. When a permit is issued by CM, the CM has to certify the permit at site before execution."],
             ["electrical-guideline-termination", "7. Permit Termination", "Permit shall stand terminated in case of occurrence of incident / injury and safety / permit violations observed."],
             ["electrical-guideline-acceptance", "8. Acceptance", "Acceptance of permit signifies assent of Permit Raiser to comply with requirements, guidelines and conditions of this permit, all time."]
@@ -714,16 +710,13 @@
       source: "PTW New Excavation.pdf - ITL / Corp / ESH / F / 00 / HWP",
       siteFieldsMode: "exact",
       photoLimit: 1,
-      siteFieldsHeading: "Section 1: To be filled by Partner / Permit Raiser | ITL / Corp / ESH / F / 00 / HWP | Release Date 12-6-19",
+      siteFieldsHeading: "Section 1: To be filled by Partner Permit Raiser",
       siteFields: makePtwSiteFields([
-        { id: "circle", label: "Circle", type: "text" },
-        { id: "cluster", label: "Cluster", type: "text" },
-        { id: "work_location", label: "Location of Work", type: "text" },
+        { id: "work_location", label: "Site Name", type: "text" },
         { id: "permit_date", label: "Date", type: "date" },
         { id: "start_time", label: "Start Time", type: "time" },
         { id: "end_time", label: "End Time", type: "time" },
-        { id: "company_name", label: "Company", type: "text" },
-        { id: "manager_name", label: "Manager Name", type: "text" },
+        { id: "esh_representative_name", label: "ESH Representative Name", type: "text" },
         { id: "contact_number", label: "Contact No.", type: "tel" },
         {
           id: "work_activity",
@@ -738,7 +731,7 @@
         {
           id: "excavation-checklist",
           title: "Section 2: To be Checked by Indus Manager / Engineer",
-          description: "12. H) Manual PTW for Excavation / Piling & other underground activities. Manual PTW for all the activities prescribed below: Excavation of pit; Horizontal Directional Drilling (HDD); Pilling work; Trench Excavation. Work permit shall be raised for one day. Work shall be carried out in the presence of supervisor. TSP supervisor will fill the PTW checklist on daily basis, will sign and keep it with himself. Corp or circle Dep or ESH team will randomly ask for 20% signed sheets to cross check the details on daily basis for sites where civil work is in progress. Quality engineer, FSE, CM, ZH or Deployment team mate who ever will visit the site during civil stage will validate the same and share if any discrepancies are observed.",
+          description: "12. H) Manual PTW for Excavation / Piling & other underground activities. Manual PTW for all the activities prescribed below: Excavation of pit; Horizontal Directional Drilling (HDD); Pilling work; Trench Excavation. Work permit shall be raised for one day. Work shall be carried out in the presence of supervisor. TSP supervisor will fill the PTW checklist on daily basis, will sign and keep it with himself. Corporate, regional department, or ESH team will randomly ask for 20% signed sheets to cross-check details daily for sites where civil work is in progress. Quality engineer, FSE, CM, ZH, or Deployment team member visiting the site during civil stage will validate the same and share any discrepancies observed.",
           items: makePtwItems([
             ["excavation-1", "1. Depth of Excavation", "Record depth of excavation."],
             ["excavation-2", "2. Underground Services / NOC", "Are all underground services identified and NOC (No Objection Certificate) taken from the required stakeholder?"],
@@ -780,8 +773,7 @@
           title: "Section 4: Certification (To be Filled Daily by Site Supervisor)",
           description: "I agree to work within the conditions indicated on this permit and accept the responsibility as the person directly in charge of the work. I declare that all excavation / piling and other activity below ground level will be carried out in accordance with the requirements published in the most current version of Work Permit System.",
           items: makePtwItems([
-            ["excavation-certification-day-1", "Daily Certification Entry 1", "Record Date, Name and Signature."],
-            ["excavation-certification-day-2", "Daily Certification Entry 2", "Record Date, Name and Signature."]
+            ["excavation-self-certification", "Self Certification Entry", "Record Date, Name and Signature."]
           ], "Date / Name / Signature")
         },
         {
