@@ -1,5 +1,7 @@
 (function () {
   const STORAGE_KEY = "civil-checksheet-studio-v1";
+  const GOOGLE_APPS_SCRIPT_URL = String(window.CHECKSHEET_BACKEND_URL || "").trim();
+  const CHECKSHEET_EMAIL_RECIPIENTS = ["rajendra.singh1@industowers.com", "Qesh.uganda@industowers.com"];
   const PHOTO_DB_NAME = "civil-checksheet-photo-store";
   const PHOTO_DB_VERSION = 1;
   const PHOTO_STORE_NAME = "photos";
@@ -467,6 +469,7 @@
   let activeTab = "fill";
   let editingTemplateId = null;
   let photoDbPromise = null;
+  let activeSubmissionSubmitId = "";
   const photoSrcCache = new Map();
   const checklistSelection = { function: "", team: "", workstream: "" };
 
@@ -497,6 +500,9 @@
     els.checklistEmptyState = document.getElementById("checklist-empty-state");
     els.newAuditBtn = document.getElementById("new-audit-btn");
     els.saveDraftBtn = document.getElementById("save-draft-btn");
+    els.submitReportBtn = document.getElementById("submit-report-btn");
+    els.submitReportLabel = document.getElementById("submit-report-label");
+    els.submitStatus = document.getElementById("submit-status");
     els.exportPdfBtn = document.getElementById("export-pdf-btn");
     els.exportExcelBtn = document.getElementById("export-excel-btn");
     els.auditMeta = document.getElementById("audit-meta");
@@ -561,11 +567,17 @@
       toast("Draft saved in this browser.");
     });
 
+    els.submitReportBtn.addEventListener("click", () => handleSubmitReport());
+
     els.exportPdfBtn.addEventListener("click", async () => {
       const submission = getActiveSubmission();
-      if (!submission || !validateSubmissionForExport(submission)) return;
-      persistActiveSubmission();
-      await printSubmissionPdf(submission);
+      if (!submission || submission.submissionStatus !== "Submitted") return;
+      try {
+        const blob = await generateSubmissionPdf(submission);
+        downloadBlob(blob, `${getReportFilenameBase(submission)}.pdf`);
+      } catch (error) {
+        toast(error.message || "Could not generate the PDF.");
+      }
     });
 
     els.exportExcelBtn.addEventListener("click", () => {
@@ -894,6 +906,7 @@
       input.addEventListener("input", () => {
         const fieldId = input.dataset.metaOther;
         input.closest(".field-control")?.classList.remove("field-control-prefilled");
+        markSubmissionDraft(submission);
         submission.meta[fieldId] = input.value;
         updateSubmissionTitle(submission);
         persistActiveSubmission(false);
@@ -915,6 +928,7 @@
         return rows;
       };
       const saveRows = () => {
+        markSubmissionDraft(submission);
         submission.meta[fieldId] = readRows();
         persistActiveSubmission(false);
       };
@@ -928,6 +942,7 @@
         if (addButton) {
           const rows = readRows();
           if (rows.length >= PERSONNEL_ENTRY_LIMIT) return;
+          markSubmissionDraft(submission);
           rows.push({ name: "", trained: "", trainingName: "", certificateNumber: "" });
           submission.meta[fieldId] = rows;
           persistActiveSubmission(false);
@@ -938,6 +953,7 @@
         if (!removeButton) return;
         const rows = readRows();
         if (rows.length <= 1) return;
+        markSubmissionDraft(submission);
         rows.splice(Number(removeButton.dataset.personIndex), 1);
         submission.meta[fieldId] = rows;
         persistActiveSubmission(false);
@@ -953,6 +969,7 @@
 
     bindChecklistEvents(submission);
     hydratePhotoImages(els.checklistSections);
+    renderSubmissionActions(submission);
     refreshIcons();
   }
 
@@ -1064,6 +1081,7 @@
   }
 
   function updateMetaField(submission, input) {
+    markSubmissionDraft(submission);
     const fieldId = input.dataset.meta;
     const otherInput = els.auditMeta.querySelector(`[data-meta-other="${fieldId}"]`);
     if (input.dataset.allowOther === "true") {
@@ -1310,21 +1328,6 @@
     return String(name)
       .replace(/^Civil Installation \(C-2\) Stage Audit Check Sheet$/i, "Civil installation (C2)")
       .replace(/^Civil Installation \(C-3\) Stage Audit Check Sheet$/i, "Civil installation (C3)");
-  }
-
-  async function printSubmissionPdf(submission) {
-    const originalTitle = document.title;
-    await renderPrintReport(submission);
-    document.title = getReportFilenameBase(submission);
-    let restoreTimeout;
-    const restoreTitle = () => {
-      document.title = originalTitle;
-      window.removeEventListener("afterprint", restoreTitle);
-      clearTimeout(restoreTimeout);
-    };
-    window.addEventListener("afterprint", restoreTitle, { once: true });
-    restoreTimeout = setTimeout(restoreTitle, 60000);
-    setTimeout(() => window.print(), 100);
   }
 
   function renderSummary(submission) {
@@ -1631,6 +1634,7 @@
       input.addEventListener(input.tagName === "SELECT" ? "change" : "input", () => {
         const checkpoint = input.closest("[data-item-id]");
         const response = getItemResponse(submission, checkpoint.dataset.itemId);
+        markSubmissionDraft(submission);
         response[input.dataset.responseField] = input.value;
         persistActiveSubmission(false);
         if (input.dataset.responseField === "status") renderAuditSummary(submission);
@@ -1642,6 +1646,7 @@
       input.addEventListener("input", () => {
         const checkpoint = input.closest("[data-item-id]");
         const response = getItemResponse(submission, checkpoint.dataset.itemId);
+        markSubmissionDraft(submission);
         const item = submission.templateSnapshot.sections
           .flatMap((section) => section.items)
           .find((candidate) => candidate.id === checkpoint.dataset.itemId);
@@ -1660,6 +1665,7 @@
       input.addEventListener("change", async () => {
         const uploader = input.closest("[data-photo-scope]");
         await addPhotos(submission, uploader.dataset.photoScope, uploader.dataset.photoKey, input.files);
+        markSubmissionDraft(submission);
         persistActiveSubmission(false);
         renderFill();
       });
@@ -1669,6 +1675,7 @@
       button.addEventListener("click", () => {
         const uploader = button.closest("[data-photo-scope]");
         const photos = getPhotos(submission, uploader.dataset.photoScope, uploader.dataset.photoKey);
+        markSubmissionDraft(submission);
         photos.splice(Number(button.dataset.removePhoto), 1);
         persistActiveSubmission(false);
         renderFill();
@@ -1678,6 +1685,7 @@
     els.checklistSections.querySelectorAll("[data-photo-description]").forEach((input) => {
       input.addEventListener("input", () => {
         const evidence = getPhotoEvidence(submission, input.dataset.photoDescription);
+        markSubmissionDraft(submission);
         evidence.description = input.value;
         persistActiveSubmission(false);
       });
@@ -1815,6 +1823,7 @@
                 submission.updatedAt
               )}</p>
               <div class="tag-row">
+                ${submission.submissionStatus === "Submitted" ? '<span class="tag">Submitted</span>' : '<span class="tag">Draft</span>'}
                 ${submission.templateSnapshot?.photoComplianceDenominator
                   ? `<span class="tag">${stats.daysDocumented}/${stats.total} days</span><span class="tag">${stats.compliancePercent.toFixed(1)}% compliance</span>`
                   : submission.templateId === REBOUND_HAMMER_TEMPLATE_ID
@@ -1831,7 +1840,7 @@
               )}"><i data-lucide="pencil"></i>Edit</button>
               <button class="ghost-button" type="button" data-report-action="pdf" data-report-id="${escapeAttr(
                 submission.id
-              )}"><i data-lucide="file-down"></i>PDF</button>
+              )}" ${submission.submissionStatus === "Submitted" ? "" : 'disabled title="Submit before downloading the PDF"'}><i data-lucide="file-down"></i>PDF</button>
               <button class="ghost-button" type="button" data-report-action="copy" data-report-id="${escapeAttr(
                 submission.id
               )}"><i data-lucide="copy"></i>Copy</button>
@@ -1861,6 +1870,7 @@
       render();
     }
     if (action === "pdf") {
+      if (submission.submissionStatus !== "Submitted") return;
       if (!validatePtwRequiredFields(submission, false)) {
         state.activeSubmissionId = reportId;
         saveState();
@@ -1868,7 +1878,12 @@
         render();
         return;
       }
-      await printSubmissionPdf(submission);
+      try {
+        const blob = await generateSubmissionPdf(submission);
+        downloadBlob(blob, `${getReportFilenameBase(submission)}.pdf`);
+      } catch (error) {
+        toast(error.message || "Could not generate the PDF.");
+      }
     }
     if (action === "copy") {
       const copy = deepClone(submission);
@@ -2236,7 +2251,243 @@
     submission.updatedAt = new Date().toISOString();
     updateSubmissionTitle(submission);
     saveState();
+    renderSubmissionActions(submission);
     if (showToast) toast("Draft saved in this browser.");
+  }
+
+  function markSubmissionDraft(submission) {
+    if (submission.submissionStatus !== "Submitted") return;
+    submission.submissionStatus = "Draft";
+    delete submission.pendingSubmitId;
+  }
+
+  function renderSubmissionActions(submission) {
+    if (!els.submitReportBtn) return;
+    const isSubmitted = submission?.submissionStatus === "Submitted";
+    const isBusy = submission?.id === activeSubmissionSubmitId;
+    els.submitReportBtn.disabled = !GOOGLE_APPS_SCRIPT_URL || isBusy;
+    els.submitReportLabel.textContent = isBusy ? "Submitting..." : isSubmitted ? "Submit update" : "Submit";
+    els.exportPdfBtn.disabled = !isSubmitted || isBusy;
+    if (!GOOGLE_APPS_SCRIPT_URL) {
+      els.submitStatus.textContent = "Cloud submission setup is pending. Drafts are currently stored on this device.";
+    } else if (isSubmitted) {
+      els.submitStatus.textContent = `Submitted ${formatDateTime(submission.submittedAt)}. Edit any field to prepare an updated submission.`;
+    } else {
+      els.submitStatus.textContent = "Draft saved on this device. Submit to store the report and email its PDF.";
+    }
+  }
+
+  async function handleSubmitReport() {
+    const submission = getActiveSubmission();
+    if (!submission || !GOOGLE_APPS_SCRIPT_URL) {
+      toast("Cloud submission is not configured yet.");
+      return;
+    }
+    if (!validateSubmissionForExport(submission) || !validateRequiredMetadata(submission)) return;
+    if (activeSubmissionSubmitId === submission.id) return;
+    const filename = `${getReportFilenameBase(submission)}.pdf`;
+    const recipientText = CHECKSHEET_EMAIL_RECIPIENTS.join(" and ");
+    if (!window.confirm(`Submit ${filename}? The PDF and checklist data will be stored in Google Drive and the PDF will be emailed to ${recipientText}.`)) return;
+
+    activeSubmissionSubmitId = submission.id;
+    submission.submissionStatus = "Draft";
+    submission.pendingSubmitId ||= uid("submit");
+    updateSubmissionTitle(submission);
+    saveState();
+    renderSubmissionActions(submission);
+    try {
+      const pdf = await generateSubmissionPdf(submission);
+      if (pdf.size > 46 * 1024 * 1024) {
+        throw new Error("This report is too large to submit. Reduce the number of photos and try again.");
+      }
+      const pdfBase64 = await blobToBase64(pdf);
+      const record = buildCloudSubmissionRecord(submission);
+      const result = await submitThroughGoogleBridge({
+        requestId: submission.pendingSubmitId,
+        fileName: filename,
+        pdfBase64,
+        record
+      });
+      submission.submissionStatus = "Submitted";
+      submission.submittedAt = new Date().toISOString();
+      delete submission.pendingSubmitId;
+      submission.cloudFileName = filename;
+      submission.cloudFileUrl = result?.fileUrl || "";
+      submission.updatedAt = submission.submittedAt;
+      saveState();
+      toast("Submitted and emailed to both recipients. Download your PDF when ready.");
+    } catch (error) {
+      toast(error.message || "Submission failed. Your draft is still saved on this device.");
+    } finally {
+      activeSubmissionSubmitId = "";
+      saveState();
+      renderSubmissionActions(submission);
+    }
+  }
+
+  function validateRequiredMetadata(submission) {
+    const missing = submission.templateSnapshot.siteFields.filter((field) => {
+      if (!field.required) return false;
+      const value = submission.meta[field.id];
+      return field.type === "personnel"
+        ? !normalizePersonnelRows(value).some((person) => person.name.trim())
+        : !String(value ?? "").trim();
+    });
+    if (!missing.length) return true;
+    toast(`Complete required details: ${missing.map((field) => field.label).join(", ")}.`);
+    const input = els.auditMeta.querySelector(`[data-meta="${missing[0].id}"]`);
+    input?.focus();
+    return false;
+  }
+
+  async function generateSubmissionPdf(submission) {
+    if (typeof window.html2pdf !== "function") throw new Error("The PDF generator is unavailable. Check your internet connection and reload the app.");
+    await renderPrintReport(submission);
+    const style = document.createElement("style");
+    style.dataset.pdfExportStyles = "true";
+    style.textContent = getPrintCssRules();
+    const surface = document.createElement("div");
+    surface.className = "pdf-export-surface";
+    surface.style.cssText = "position:fixed;inset:0 auto auto 0;width:794px;max-width:none;overflow:visible;z-index:1001;background:#fff;padding:0;";
+    surface.appendChild(style);
+    const report = els.printRoot.cloneNode(true);
+    report.style.setProperty("display", "block", "important");
+    report.style.setProperty("width", "794px", "important");
+    report.style.setProperty("background", "#ffffff", "important");
+    surface.appendChild(report);
+    document.body.appendChild(surface);
+    try {
+      const worker = window.html2pdf().set({
+        margin: 12,
+        image: { type: "jpeg", quality: 0.84 },
+        html2canvas: { scale: 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        pagebreak: { mode: ["css", "legacy"], avoid: [".print-photo-group", ".print-photo"] }
+      }).from(report);
+      const blob = await worker.outputPdf("blob");
+      if (!(blob instanceof Blob) || !blob.size) throw new Error("The generated PDF was empty. Please try again.");
+      return blob;
+    } finally {
+      surface.remove();
+    }
+  }
+
+  function getPrintCssRules() {
+    const rules = [];
+    Array.from(document.styleSheets).forEach((sheet) => {
+      try {
+        Array.from(sheet.cssRules || []).forEach((rule) => {
+          if (rule.type !== CSSRule.MEDIA_RULE || !/print/.test(rule.conditionText)) return;
+          Array.from(rule.cssRules || []).forEach((nestedRule) => {
+            if (!/^@page\b/i.test(nestedRule.cssText)) rules.push(nestedRule.cssText);
+          });
+        });
+      } catch {
+        // Cross-origin stylesheets cannot be read; the local print stylesheet is still applied.
+      }
+    });
+    return rules.join("\n");
+  }
+
+  async function blobToBase64(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return window.btoa(binary);
+  }
+
+  function buildCloudSubmissionRecord(submission) {
+    const cleanPhotoBuckets = (buckets) => Object.fromEntries(Object.entries(buckets || {}).map(([key, value]) => {
+      const clean = deepClone(value);
+      clean.photos = (clean.photos || []).map((photo) => {
+        delete photo.src;
+        return photo;
+      });
+      return [key, clean];
+    }));
+    const meta = submission.meta || {};
+    const siteNameField = submission.templateSnapshot.siteFields.find((field) => getReusableFieldKey(field) === "site_name");
+    return {
+      submissionId: submission.id,
+      checklistName: submission.templateSnapshot.name,
+      indusId: getSubmissionIndusId(submission),
+      siteName: getMetaValue(meta, ["site_name", "work_location", "site_name_address", siteNameField?.id].filter(Boolean)),
+      auditEngineer: getMetaValue(meta, ["audit_engineer", "auditor"]),
+      submittedBy: getMetaValue(meta, ["audit_engineer", "auditor"]),
+      submittedAt: new Date().toISOString(),
+      meta: deepClone(meta),
+      templateSnapshot: deepClone(submission.templateSnapshot),
+      itemResponses: cleanPhotoBuckets(submission.itemResponses),
+      photoEvidence: cleanPhotoBuckets(submission.photoEvidence)
+    };
+  }
+
+  function submitThroughGoogleBridge(payload) {
+    return new Promise((resolve, reject) => {
+      const iframe = document.createElement("iframe");
+      iframe.title = "Secure Google submission connection";
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.tabIndex = -1;
+      iframe.className = "submission-bridge-frame";
+      iframe.src = GOOGLE_APPS_SCRIPT_URL;
+      let bridgeWindow = null;
+      let bridgeOrigin = "";
+      const bridgeToken = uid("bridge");
+      const initInterval = window.setInterval(sendBridgeInit, 250);
+      const timeout = window.setTimeout(() => finish(new Error("Google submission timed out. Sign in to your Google account, then retry.")), 90000);
+      const finish = (error, result) => {
+        window.clearInterval(initInterval);
+        window.clearTimeout(timeout);
+        window.removeEventListener("message", onMessage);
+        iframe.remove();
+        if (error) reject(error);
+        else resolve(result);
+      };
+      const onMessage = (event) => {
+        const originAllowed = event.origin === "https://script.google.com" || event.origin === "https://script.googleusercontent.com";
+        if (!originAllowed || event.data?.token !== bridgeToken) return;
+        if (event.data?.type === "CHECKSHEET_BRIDGE_READY") {
+          if (bridgeWindow) return;
+          bridgeWindow = event.source;
+          bridgeOrigin = event.origin;
+          bridgeWindow.postMessage({ type: "CHECKSHEET_SUBMIT", token: bridgeToken, requestId: payload.requestId, payload }, bridgeOrigin);
+        } else if (event.source === bridgeWindow && event.origin === bridgeOrigin && event.data?.type === "CHECKSHEET_SUBMIT_RESULT" && event.data.requestId === payload.requestId) {
+          if (!event.data.success) finish(new Error(event.data.error || "Google could not submit this report."));
+          else finish(null, event.data.result);
+        }
+      };
+      function sendBridgeInit() {
+        const queue = [iframe.contentWindow];
+        const visited = new Set();
+        while (queue.length && visited.size < 32) {
+          const frame = queue.shift();
+          if (!frame || visited.has(frame)) continue;
+          visited.add(frame);
+          try {
+            frame.postMessage({ type: "CHECKSHEET_INIT", token: bridgeToken }, "*");
+            for (let index = 0; index < frame.length && visited.size + queue.length < 32; index += 1) {
+              queue.push(frame.frames[index]);
+            }
+          } catch {
+            // Cross-origin frame traversal can fail while Google's wrapper is loading.
+          }
+        }
+      }
+      window.addEventListener("message", onMessage);
+      document.body.appendChild(iframe);
+      sendBridgeInit();
+    });
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   function updateSubmissionTitle(submission) {

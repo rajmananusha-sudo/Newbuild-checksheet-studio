@@ -59,6 +59,27 @@ button {
   z-index: 20;
 }
 
+.submit-status {
+  margin: 0;
+  padding: 7px 22px;
+  border-bottom: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.submission-bridge-frame {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .brand-lockup {
   min-width: 0;
   display: flex;
@@ -990,6 +1011,10 @@ button svg,
   .inline-actions button,
   .inline-actions select {
     width: 100%;
+  }
+
+  .submit-status {
+    padding: 7px 14px;
   }
 
   .field-grid,

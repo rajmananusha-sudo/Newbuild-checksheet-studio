@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <head>
+    <base target="_top" />
+  </head>
+  <body>
+    <script>
+      const APP_ORIGINS = ["https://rajmananusha-sudo.github.io"];
+      let allowedOrigin = "";
+      let bridgeToken = "";
+
+      window.addEventListener("message", (event) => {
+        if (event.source !== window.top || !APP_ORIGINS.includes(event.origin)) return;
+        if (event.data?.type === "CHECKSHEET_INIT" && event.data.token) {
+          allowedOrigin = event.origin;
+          bridgeToken = event.data.token;
+          window.top.postMessage({ type: "CHECKSHEET_BRIDGE_READY", token: bridgeToken }, allowedOrigin);
+          return;
+        }
+        if (!allowedOrigin || event.origin !== allowedOrigin || event.data?.token !== bridgeToken) return;
+        if (event.data?.type !== "CHECKSHEET_SUBMIT" || !event.data.requestId || !event.data.payload) return;
+
+        const requestId = event.data.requestId;
+        google.script.run
+          .withSuccessHandler((result) => sendResult(requestId, { success: true, result }))
+          .withFailureHandler((error) => sendResult(requestId, { success: false, error: error.message || "Submission failed." }))
+          .submitReport(event.data.payload);
+      });
+
+      function sendResult(requestId, result) {
+        window.top.postMessage({ type: "CHECKSHEET_SUBMIT_RESULT", token: bridgeToken, requestId, ...result }, allowedOrigin);
+      }
+    </script>
+  </body>
+</html>
