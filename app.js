@@ -574,7 +574,7 @@
       toast("Draft saved. Preparing its PDF...", 5000);
       try {
         await prepareSubmissionPdf(submission);
-        toast("Draft saved. PDF is ready to download.", 6000);
+        toast("Draft saved. Submit this report to unlock its PDF download.", 6000);
       } catch (error) {
         toast(`Draft saved, but PDF preparation failed: ${error.message || "Please try again."}`, 7000);
       }
@@ -584,7 +584,7 @@
 
     els.exportPdfBtn.addEventListener("click", async () => {
       const submission = getActiveSubmission();
-      if (!submission) return;
+      if (!submission || submission.submissionStatus !== "Submitted") return;
       try {
         const blob = await getCachedSubmissionPdf(submission) || await prepareSubmissionPdf(submission);
         downloadBlob(blob, `${getReportFilenameBase(submission)}.pdf`);
@@ -1821,6 +1821,11 @@
     els.reportsList.innerHTML = reports
       .map((submission) => {
         const stats = getStats(submission);
+        const canDownloadPdf = submission.submissionStatus === "Submitted";
+        const pdfReady = canDownloadPdf && submission.pdfCacheUpdatedAt === submission.updatedAt;
+        const pdfPreparing = canDownloadPdf && submission.pdfCacheStatus === "Preparing";
+        const pdfButtonClass = canDownloadPdf ? "primary-button report-pdf-button" : "ghost-button report-pdf-button";
+        const pdfButtonLabel = !canDownloadPdf ? "Submit first" : pdfPreparing ? "Preparing..." : pdfReady ? "Download PDF" : "Create PDF";
         return `
           <article class="report-item">
             <div>
@@ -1830,7 +1835,7 @@
               )}</p>
               <div class="tag-row">
                 ${submission.submissionStatus === "Submitted" ? '<span class="tag">Submitted</span>' : '<span class="tag">Draft</span>'}
-                ${submission.pdfCacheUpdatedAt === submission.updatedAt ? '<span class="tag pdf-ready-tag">PDF ready</span>' : submission.pdfCacheStatus === "Preparing" ? '<span class="tag">Preparing PDF</span>' : ""}
+                ${pdfReady ? '<span class="tag pdf-ready-tag">PDF ready</span>' : pdfPreparing ? '<span class="tag">Preparing PDF</span>' : ""}
                 ${submission.templateSnapshot?.photoComplianceDenominator
                   ? `<span class="tag">${stats.daysDocumented}/${stats.total} days</span><span class="tag">${stats.compliancePercent.toFixed(1)}% compliance</span>`
                   : submission.templateId === REBOUND_HAMMER_TEMPLATE_ID
@@ -1845,9 +1850,9 @@
               <button class="secondary-button" type="button" data-report-action="edit" data-report-id="${escapeAttr(
                 submission.id
               )}"><i data-lucide="pencil"></i>Edit</button>
-              <button class="primary-button report-pdf-button" type="button" data-report-action="pdf" data-report-id="${escapeAttr(
+              <button class="${pdfButtonClass}" type="button" data-report-action="pdf" data-report-id="${escapeAttr(
                 submission.id
-              )}" ${submission.pdfCacheStatus === "Preparing" ? 'disabled title="Preparing PDF"' : 'title="Create or download this report PDF"'}><i data-lucide="file-down"></i>${submission.pdfCacheStatus === "Preparing" ? "Preparing..." : submission.pdfCacheUpdatedAt === submission.updatedAt ? "Download PDF" : "Create PDF"}</button>
+              )}" ${!canDownloadPdf || pdfPreparing ? 'disabled title="Submit this report before downloading its PDF"' : 'title="Download this report PDF"'}><i data-lucide="file-down"></i>${pdfButtonLabel}</button>
               <button class="ghost-button" type="button" data-report-action="copy" data-report-id="${escapeAttr(
                 submission.id
               )}"><i data-lucide="copy"></i>Copy</button>
@@ -1877,6 +1882,7 @@
       render();
     }
     if (action === "pdf") {
+      if (submission.submissionStatus !== "Submitted") return;
       if (!validatePtwRequiredFields(submission, false)) {
         state.activeSubmissionId = reportId;
         saveState();
@@ -2327,7 +2333,7 @@
     if (!els.submitReportBtn) return;
     const isSubmitted = submission?.submissionStatus === "Submitted";
     const isBusy = submission?.id === activeSubmissionSubmitId;
-    const pdfReady = submission?.pdfCacheUpdatedAt === submission?.updatedAt;
+    const pdfReady = isSubmitted;
     els.submitReportBtn.disabled = !GOOGLE_APPS_SCRIPT_URL || isBusy;
     els.submitReportLabel.textContent = isBusy ? "Please wait..." : isSubmitted ? "Submit update" : "Submit";
     els.exportPdfBtn.hidden = !pdfReady;
@@ -2339,7 +2345,7 @@
       els.submitStatus.textContent = submissionFeedback || "Preparing your report... Keep this page open.";
       els.submitStatus.dataset.state = "progress";
     } else if (submission?.pdfCacheStatus === "Preparing") {
-      els.submitStatus.textContent = "Draft saved. Preparing its PDF for download...";
+      els.submitStatus.textContent = "Draft saved. Preparing its PDF; submit to unlock download...";
       els.submitStatus.dataset.state = "progress";
     } else if (submissionFeedback) {
       els.submitStatus.textContent = submissionFeedback;
@@ -2491,7 +2497,7 @@
         submission.pdfCacheUpdatedAt = revision;
         submission.pdfCacheStatus = "Ready";
         if (submission.id !== activeSubmissionSubmitId) {
-          submissionFeedback = "Draft saved. PDF ready to download.";
+          submissionFeedback = "Draft saved. PDF is ready; submit to unlock download.";
           submissionFeedbackState = "success";
         }
         saveState();
