@@ -1466,7 +1466,7 @@
         <div class="checkpoint-main">
           ${item.commentOnly ? "" : `
             <div class="checkpoint-kicker">
-              <span class="checkpoint-id">${escapeHtml(item.id)}</span>
+              <span class="checkpoint-id">${escapeHtml(getCheckpointSerial(submission.templateSnapshot, item))}</span>
               ${readingCount || item.hideStatus ? "" : statusPill(response.status)}
             </div>
             <h4>${escapeHtml(item.item)}</h4>
@@ -1939,6 +1939,7 @@
       if (identitySection) identitySection.items = identitySection.items.filter((item) => !["2", "3", "3a"].includes(item.id));
       submission.templateSnapshot.schemaVersion = currentTemplate.schemaVersion;
     }
+    assignHotoDisplayNumbers(submission.templateSnapshot);
     submission.meta ||= {};
     migrateStandardMeta(submission.meta);
     if (migratePtwTemplate) {
@@ -2017,6 +2018,10 @@
     submission.itemResponses[itemId] ||= { status: "Pending", remarks: "", photos: [], value: "" };
     submission.itemResponses[itemId].value ??= "";
     return submission.itemResponses[itemId];
+  }
+
+  function getCheckpointSerial(template, item) {
+    return template.hoto ? item.displayNumber || item.id : item.id;
   }
 
   function getPhotoEvidence(submission, requirementId) {
@@ -2595,7 +2600,18 @@
       };
     });
     applyTemplateTextMigrations(normalized);
+    assignHotoDisplayNumbers(normalized);
     return normalized;
+  }
+
+  function assignHotoDisplayNumbers(template) {
+    if (!template?.hoto) return;
+    let serial = 1;
+    template.sections.forEach((section) => {
+      section.items.forEach((item) => {
+        item.displayNumber = String(serial++);
+      });
+    });
   }
 
   function applyTemplateTextMigrations(template) {
@@ -2760,7 +2776,7 @@
             ].filter(Boolean).join("\n");
             return `
               <tr>
-                <td>${escapeHtml(item.id)}</td>
+                <td>${escapeHtml(getCheckpointSerial(template, item))}</td>
                 <td><strong>${escapeHtml(item.item)}</strong><br />${escapeHtml(item.criteria)}</td>
                 <td>${escapeHtml(item.commentOnly || item.hideStatus ? "-" : response.status || "Pending")}</td>
                 ${template.hasRecordedValues ? `<td>${escapeHtml(response.value || "-")}</td>` : ""}
@@ -2775,7 +2791,7 @@
             ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
             <table class="print-table ${template.hasRecordedValues ? "print-hoto-table" : ""}">
               <thead>
-                <tr><th>ID</th><th>Checkpoint / Requirement</th><th>Status</th>${template.hasRecordedValues ? "<th>Recorded Value</th>" : ""}<th>Remarks / Actual Value</th></tr>
+                <tr><th>${template.hoto ? "S. No." : "ID"}</th><th>Checkpoint / Requirement</th><th>Status</th>${template.hasRecordedValues ? "<th>Recorded Value</th>" : ""}<th>Remarks / Actual Value</th></tr>
               </thead>
               <tbody>${rows}</tbody>
             </table>
@@ -2790,9 +2806,9 @@
           .map(async (item) => {
             const photos = await Promise.all(getItemResponse(submission, item.id).photos.map(async (photo) => {
               const src = await resolvePhotoSrc(photo);
-              return `<div class="print-photo"><div class="photo-image-frame"><img src="${escapeAttr(src)}" alt="Checkpoint ${escapeAttr(item.id)} evidence photo" /></div></div>`;
+              return `<div class="print-photo"><div class="photo-image-frame"><img src="${escapeAttr(src)}" alt="Checkpoint ${escapeAttr(getCheckpointSerial(template, item))} evidence photo" /></div></div>`;
             }));
-            return `<div class="print-photo-group"><h2>${escapeHtml(item.id)}. ${escapeHtml(item.item)}</h2><div class="print-photos">${photos.join("")}</div></div>`;
+            return `<div class="print-photo-group"><h2>${escapeHtml(getCheckpointSerial(template, item))}. ${escapeHtml(item.item)}</h2><div class="print-photos">${photos.join("")}</div></div>`;
           }))
       : [];
     const photoRequirementHtml = template.photoRequirements?.length
@@ -3090,17 +3106,17 @@
       ["Photos", stats.photos]
     ];
     const checkpointRows = [[
-      "Section", "Checkpoint ID", "Checkpoint", "Acceptance Criteria", "Mandatory", "Condition",
+      "Section", template.hoto ? "S. No." : "Checkpoint ID", "Checkpoint", "Acceptance Criteria", "Mandatory", "Condition",
       "Recorded Value", "Status", "Remarks", "Photo Count"
     ]];
-    const photoRows = [["Photo Point", "Checkpoint ID", "Captured At", "Latitude", "Longitude", "Upload Status"]];
+    const photoRows = [["Photo Point", template.hoto ? "S. No." : "Checkpoint ID", "Captured At", "Latitude", "Longitude", "Upload Status"]];
 
     template.sections.forEach((section) => {
       section.items.forEach((item) => {
         const response = getItemResponse(submission, item.id);
         checkpointRows.push([
           section.title,
-          item.id,
+          getCheckpointSerial(template, item),
           item.item,
           item.criteria,
           item.mandatory ? "Yes" : "No",
@@ -3112,7 +3128,7 @@
         ]);
         (response.photos || []).forEach((photo) => photoRows.push([
           item.item,
-          item.id,
+          getCheckpointSerial(template, item),
           photo.capturedAt || "",
           photo.location?.latitude ?? "",
           photo.location?.longitude ?? "",
