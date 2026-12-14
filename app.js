@@ -4,6 +4,9 @@
   const PHOTO_DB_NAME = "civil-checksheet-photo-store";
   const PHOTO_DB_VERSION = 1;
   const PHOTO_STORE_NAME = "photos";
+  const PDF_DB_NAME = "civil-checksheet-report-pdfs";
+  const PDF_DB_VERSION = 1;
+  const PDF_STORE_NAME = "report-pdfs";
   const PHOTO_PLACEHOLDER =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Crect width='640' height='480' fill='%23e2e8f0'/%3E%3Cpath d='M188 304l74-86 58 68 42-48 90 104H188z' fill='%2394a3b8'/%3E%3Ccircle cx='432' cy='162' r='34' fill='%23cbd5e1'/%3E%3C/svg%3E";
   const PHOTO_LIMIT = 4;
@@ -468,9 +471,11 @@
   let activeTab = "fill";
   let editingTemplateId = null;
   let photoDbPromise = null;
+  let reportPdfDbPromise = null;
   let activeSubmissionSubmitId = "";
   let submissionFeedback = "";
   let submissionFeedbackState = "";
+  const pendingPdfPreparations = new Map();
   const photoSrcCache = new Map();
   const checklistSelection = { function: "", team: "", workstream: "" };
 
@@ -562,18 +567,26 @@
       renderChecklistPicker();
     });
 
-    els.saveDraftBtn.addEventListener("click", () => {
+    els.saveDraftBtn.addEventListener("click", async () => {
+      const submission = getActiveSubmission();
+      if (!submission) return;
       persistActiveSubmission();
-      toast("Draft saved in this browser.");
+      toast("Draft saved. Preparing its PDF...", 5000);
+      try {
+        await prepareSubmissionPdf(submission);
+        toast("Draft saved. PDF is ready to download.", 6000);
+      } catch (error) {
+        toast(`Draft saved, but PDF preparation failed: ${error.message || "Please try again."}`, 7000);
+      }
     });
 
     els.submitReportBtn.addEventListener("click", () => handleSubmitReport());
 
     els.exportPdfBtn.addEventListener("click", async () => {
       const submission = getActiveSubmission();
-      if (!submission || submission.submissionStatus !== "Submitted") return;
+      if (!submission) return;
       try {
-        const blob = await generateSubmissionPdf(submission);
+        const blob = await getCachedSubmissionPdf(submission) || await prepareSubmissionPdf(submission);
         downloadBlob(blob, `${getReportFilenameBase(submission)}.pdf`);
       } catch (error) {
         toast(error.message || "Could not generate the PDF.");
@@ -1817,6 +1830,7 @@
               )}</p>
               <div class="tag-row">
                 ${submission.submissionStatus === "Submitted" ? '<span class="tag">Submitted</span>' : '<span class="tag">Draft</span>'}
+                ${submission.pdfCacheUpdatedAt === submission.updatedAt ? '<span class="tag pdf-ready-tag">PDF ready</span>' : submission.pdfCacheStatus === "Preparing" ? '<span class="tag">Preparing PDF</span>' : ""}
                 ${submission.templateSnapshot?.photoComplianceDenominator
                   ? `<span class="tag">${stats.daysDocumented}/${stats.total} days</span><span class="tag">${stats.compliancePercent.toFixed(1)}% compliance</span>`
                   : submission.templateId === REBOUND_HAMMER_TEMPLATE_ID
@@ -1831,9 +1845,9 @@
               <button class="secondary-button" type="button" data-report-action="edit" data-report-id="${escapeAttr(
                 submission.id
               )}"><i data-lucide="pencil"></i>Edit</button>
-              <button class="ghost-button" type="button" data-report-action="pdf" data-report-id="${escapeAttr(
+              <button class="primary-button report-pdf-button" type="button" data-report-action="pdf" data-report-id="${escapeAttr(
                 submission.id
-              )}" ${submission.submissionStatus === "Submitted" ? "" : 'disabled title="Submit before downloading the PDF"'}><i data-lucide="file-down"></i>PDF</button>
+              )}" ${submission.pdfCacheStatus === "Preparing" ? 'disabled title="Preparing PDF"' : 'title="Create or download this report PDF"'}><i data-lucide="file-down"></i>${submission.pdfCacheStatus === "Preparing" ? "Preparing..." : submission.pdfCacheUpdatedAt === submission.updatedAt ? "Download PDF" : "Create PDF"}</button>
               <button class="ghost-button" type="button" data-report-action="copy" data-report-id="${escapeAttr(
                 submission.id
               )}"><i data-lucide="copy"></i>Copy</button>
@@ -1863,7 +1877,6 @@
       render();
     }
     if (action === "pdf") {
-      if (submission.submissionStatus !== "Submitted") return;
       if (!validatePtwRequiredFields(submission, false)) {
         state.activeSubmissionId = reportId;
         saveState();
@@ -1872,7 +1885,7 @@
         return;
       }
       try {
-        const blob = await generateSubmissionPdf(submission);
+        const blob = await getCachedSubmissionPdf(submission) || await prepareSubmissionPdf(submission);
         downloadBlob(blob, `${getReportFilenameBase(submission)}.pdf`);
       } catch (error) {
         toast(error.message || "Could not generate the PDF.");
@@ -1898,6 +1911,7 @@
     }
     if (action === "delete") {
       if (!confirm("Delete this saved report?")) return;
+      deleteStoredReportPdf(reportId).catch(() => {});
       state.submissions = state.submissions.filter((item) => item.id !== reportId);
       if (state.activeSubmissionId === reportId) state.activeSubmissionId = state.submissions[0]?.id || null;
       saveState();
@@ -2218,6 +2232,52 @@
     });
   }
 
+  function openReportPdfDb() {
+    if (!("indexedDB" in window)) return Promise.reject(new Error("Offline PDF storage is not supported in this browser."));
+    if (reportPdfDbPromise) return reportPdfDbPromise;
+    reportPdfDbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(PDF_DB_NAME, PDF_DB_VERSION);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(PDF_STORE_NAME)) {
+          request.result.createObjectStore(PDF_STORE_NAME, { keyPath: "id" });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open offline PDF storage."));
+      request.onblocked = () => reject(new Error("Offline PDF storage is blocked by another app tab."));
+    });
+    return reportPdfDbPromise;
+  }
+
+  async function storeReportPdf(id, blob, revision) {
+    const db = await openReportPdfDb();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(PDF_STORE_NAME, "readwrite");
+      transaction.objectStore(PDF_STORE_NAME).put({ id, blob, revision });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error("Could not save the PDF for offline download."));
+    });
+  }
+
+  async function getStoredReportPdf(id) {
+    const db = await openReportPdfDb();
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(PDF_STORE_NAME, "readonly").objectStore(PDF_STORE_NAME).get(id);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error("Could not load the saved PDF."));
+    });
+  }
+
+  async function deleteStoredReportPdf(id) {
+    const db = await openReportPdfDb();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(PDF_STORE_NAME, "readwrite");
+      transaction.objectStore(PDF_STORE_NAME).delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error("Could not refresh the saved PDF."));
+    });
+  }
+
   function getGeoTag() {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
@@ -2246,6 +2306,11 @@
       submissionFeedbackState = "";
     }
     submission.updatedAt = new Date().toISOString();
+    if (submission.pdfCacheStatus || submission.pdfCacheUpdatedAt) {
+      delete submission.pdfCacheUpdatedAt;
+      submission.pdfCacheStatus = "Outdated";
+      deleteStoredReportPdf(submission.id).catch(() => {});
+    }
     updateSubmissionTitle(submission);
     saveState();
     renderSubmissionActions(submission);
@@ -2262,15 +2327,19 @@
     if (!els.submitReportBtn) return;
     const isSubmitted = submission?.submissionStatus === "Submitted";
     const isBusy = submission?.id === activeSubmissionSubmitId;
+    const pdfReady = submission?.pdfCacheUpdatedAt === submission?.updatedAt;
     els.submitReportBtn.disabled = !GOOGLE_APPS_SCRIPT_URL || isBusy;
     els.submitReportLabel.textContent = isBusy ? "Please wait..." : isSubmitted ? "Submit update" : "Submit";
-    els.exportPdfBtn.hidden = !isSubmitted;
-    els.exportPdfBtn.disabled = !isSubmitted || isBusy;
+    els.exportPdfBtn.hidden = !pdfReady;
+    els.exportPdfBtn.disabled = !pdfReady;
     if (!GOOGLE_APPS_SCRIPT_URL) {
       els.submitStatus.textContent = "Cloud submission setup is pending. Drafts are currently stored on this device.";
       els.submitStatus.dataset.state = "error";
     } else if (isBusy) {
       els.submitStatus.textContent = submissionFeedback || "Preparing your report... Keep this page open.";
+      els.submitStatus.dataset.state = "progress";
+    } else if (submission?.pdfCacheStatus === "Preparing") {
+      els.submitStatus.textContent = "Draft saved. Preparing its PDF for download...";
       els.submitStatus.dataset.state = "progress";
     } else if (submissionFeedback) {
       els.submitStatus.textContent = submissionFeedback;
@@ -2304,7 +2373,7 @@
     renderSubmissionActions(submission);
     try {
       await new Promise((resolve) => window.setTimeout(resolve, 60));
-      const pdf = await generateSubmissionPdf(submission);
+      const pdf = await getCachedSubmissionPdf(submission) || await prepareSubmissionPdf(submission);
       if (pdf.size > 46 * 1024 * 1024) {
         throw new Error("This report is too large to submit. Reduce the number of photos and try again.");
       }
@@ -2323,7 +2392,6 @@
       delete submission.pendingSubmitId;
       submission.cloudFileName = filename;
       submission.cloudFileUrl = result?.fileUrl || "";
-      submission.updatedAt = submission.submittedAt;
       saveState();
       submissionFeedback = "Report submitted successfully. Email sent; your PDF is ready to download.";
       submissionFeedbackState = "success";
@@ -2385,6 +2453,64 @@
     } finally {
       surface.remove();
     }
+  }
+
+  async function getCachedSubmissionPdf(submission) {
+    if (!submission || submission.pdfCacheUpdatedAt !== submission.updatedAt) return null;
+    const cached = await getStoredReportPdf(submission.id);
+    return cached?.revision === submission.updatedAt && cached.blob instanceof Blob ? cached.blob : null;
+  }
+
+  async function prepareSubmissionPdf(submission) {
+    const revision = submission.updatedAt;
+    const pending = pendingPdfPreparations.get(submission.id);
+    if (pending) {
+      if (pending.revision === revision) return pending.promise;
+      return pending.promise.catch(() => {}).then(() => prepareSubmissionPdf(submission));
+    }
+
+    submission.pdfCacheStatus = "Preparing";
+    delete submission.pdfCacheUpdatedAt;
+    submissionFeedback = "";
+    submissionFeedbackState = "";
+    saveState();
+    renderReports();
+    if (submission.id === state.activeSubmissionId) renderSubmissionActions(submission);
+
+    const promise = (async () => {
+      try {
+        const blob = await generateSubmissionPdf(submission);
+        if (submission.updatedAt !== revision) {
+          throw new Error("The draft changed during PDF creation. Save the draft again to refresh its PDF.");
+        }
+        await storeReportPdf(submission.id, blob, revision);
+        if (submission.updatedAt !== revision) {
+          await deleteStoredReportPdf(submission.id);
+          throw new Error("The draft changed during PDF creation. Save the draft again to refresh its PDF.");
+        }
+        submission.pdfCacheUpdatedAt = revision;
+        submission.pdfCacheStatus = "Ready";
+        if (submission.id !== activeSubmissionSubmitId) {
+          submissionFeedback = "Draft saved. PDF ready to download.";
+          submissionFeedbackState = "success";
+        }
+        saveState();
+        renderReports();
+        if (submission.id === state.activeSubmissionId) renderSubmissionActions(submission);
+        return blob;
+      } catch (error) {
+        submission.pdfCacheStatus = submission.updatedAt === revision ? "Error" : "Outdated";
+        if (submission.updatedAt === revision) submission.pdfCacheError = String(error?.message || "PDF creation failed.");
+        saveState();
+        renderReports();
+        if (submission.id === state.activeSubmissionId) renderSubmissionActions(submission);
+        throw error;
+      } finally {
+        if (pendingPdfPreparations.get(submission.id)?.promise === promise) pendingPdfPreparations.delete(submission.id);
+      }
+    })();
+    pendingPdfPreparations.set(submission.id, { revision, promise });
+    return promise;
   }
 
   function getPrintCssRules() {
@@ -2461,7 +2587,7 @@
         else resolve(result);
       };
       const onMessage = (event) => {
-        const originAllowed = event.origin === "https://script.google.com" || event.origin === "https://script.googleusercontent.com";
+        const originAllowed = event.origin === "https://script.google.com" || /^https:\/\/(?:[a-z0-9-]+-)?script\.googleusercontent\.com$/i.test(event.origin);
         if (!originAllowed || event.data?.token !== bridgeToken) return;
         if (event.data?.type === "CHECKSHEET_BRIDGE_READY") {
           if (bridgeWindow) return;

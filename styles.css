@@ -914,6 +914,15 @@ button svg,
   font-weight: 700;
 }
 
+.pdf-ready-tag {
+  background: #e9f7ef;
+  color: var(--green);
+}
+
+.report-pdf-button {
+  border-color: var(--teal-dark);
+}
+
 .search-box {
   min-width: min(360px, 100%);
   display: flex;
