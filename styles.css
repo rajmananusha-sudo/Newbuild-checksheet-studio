@@ -69,6 +69,23 @@ button {
   line-height: 1.4;
 }
 
+.submit-status[data-state="progress"] {
+  color: var(--blue);
+  font-weight: 650;
+}
+
+.submit-status[data-state="success"] {
+  color: var(--green);
+}
+
+.submit-status[data-state="error"] {
+  color: var(--red);
+}
+
+.topbar-actions [hidden] {
+  display: none !important;
+}
+
 .submission-bridge-frame {
   position: fixed;
   right: 0;

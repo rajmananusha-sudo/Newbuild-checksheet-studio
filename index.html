@@ -8,15 +8,15 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Checksheet Studio" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=20261214-submit-email-17" />
+    <link rel="stylesheet" href="styles.css?v=20261214-mobile-submit-18" />
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.14.0/html2pdf.bundle.min.js"></script>
-    <script defer src="templates.js?v=20261214-submit-email-17"></script>
-    <script defer src="templates-extra.js?v=20261214-submit-email-17"></script>
-    <script defer src="templates-hoto.js?v=20261214-submit-email-17"></script>
-    <script defer src="backend-config.js?v=20261214-submit-email-17"></script>
-    <script defer src="app.js?v=20261214-submit-email-17"></script>
+    <script defer src="vendor/html2pdf.bundle.min.js?v=0.14.0"></script>
+    <script defer src="templates.js?v=20261214-mobile-submit-18"></script>
+    <script defer src="templates-extra.js?v=20261214-mobile-submit-18"></script>
+    <script defer src="templates-hoto.js?v=20261214-mobile-submit-18"></script>
+    <script defer src="backend-config.js?v=20261214-mobile-submit-18"></script>
+    <script defer src="app.js?v=20261214-mobile-submit-18"></script>
   </head>
   <body>
     <div id="app" class="app-shell">
@@ -37,13 +37,9 @@
             <i data-lucide="send"></i>
             <span id="submit-report-label">Submit</span>
           </button>
-          <button class="secondary-button" id="export-pdf-btn" type="button" disabled>
+          <button class="secondary-button" id="export-pdf-btn" type="button" disabled hidden>
             <i data-lucide="file-down"></i>
             Download PDF
-          </button>
-          <button class="secondary-button" id="export-excel-btn" type="button">
-            <i data-lucide="file-spreadsheet"></i>
-            Export Excel
           </button>
         </div>
       </header>

@@ -1,7 +1,6 @@
 (function () {
   const STORAGE_KEY = "civil-checksheet-studio-v1";
   const GOOGLE_APPS_SCRIPT_URL = String(window.CHECKSHEET_BACKEND_URL || "").trim();
-  const CHECKSHEET_EMAIL_RECIPIENTS = ["rajendra.singh1@industowers.com", "Qesh.uganda@industowers.com"];
   const PHOTO_DB_NAME = "civil-checksheet-photo-store";
   const PHOTO_DB_VERSION = 1;
   const PHOTO_STORE_NAME = "photos";
@@ -470,6 +469,8 @@
   let editingTemplateId = null;
   let photoDbPromise = null;
   let activeSubmissionSubmitId = "";
+  let submissionFeedback = "";
+  let submissionFeedbackState = "";
   const photoSrcCache = new Map();
   const checklistSelection = { function: "", team: "", workstream: "" };
 
@@ -504,7 +505,6 @@
     els.submitReportLabel = document.getElementById("submit-report-label");
     els.submitStatus = document.getElementById("submit-status");
     els.exportPdfBtn = document.getElementById("export-pdf-btn");
-    els.exportExcelBtn = document.getElementById("export-excel-btn");
     els.auditMeta = document.getElementById("audit-meta");
     els.auditSummary = document.getElementById("audit-summary");
     els.checklistSections = document.getElementById("checklist-sections");
@@ -578,13 +578,6 @@
       } catch (error) {
         toast(error.message || "Could not generate the PDF.");
       }
-    });
-
-    els.exportExcelBtn.addEventListener("click", () => {
-      const submission = getActiveSubmission();
-      if (!submission || !validateSubmissionForExport(submission)) return;
-      persistActiveSubmission();
-      exportSubmissionExcel(submission);
     });
 
     els.importTemplateBtn.addEventListener("click", () => els.templateFile.click());
@@ -2248,6 +2241,10 @@
   function persistActiveSubmission(showToast = false) {
     const submission = getActiveSubmission();
     if (!submission) return;
+    if (submission.id !== activeSubmissionSubmitId) {
+      submissionFeedback = "";
+      submissionFeedbackState = "";
+    }
     submission.updatedAt = new Date().toISOString();
     updateSubmissionTitle(submission);
     saveState();
@@ -2266,14 +2263,24 @@
     const isSubmitted = submission?.submissionStatus === "Submitted";
     const isBusy = submission?.id === activeSubmissionSubmitId;
     els.submitReportBtn.disabled = !GOOGLE_APPS_SCRIPT_URL || isBusy;
-    els.submitReportLabel.textContent = isBusy ? "Submitting..." : isSubmitted ? "Submit update" : "Submit";
+    els.submitReportLabel.textContent = isBusy ? "Please wait..." : isSubmitted ? "Submit update" : "Submit";
+    els.exportPdfBtn.hidden = !isSubmitted;
     els.exportPdfBtn.disabled = !isSubmitted || isBusy;
     if (!GOOGLE_APPS_SCRIPT_URL) {
       els.submitStatus.textContent = "Cloud submission setup is pending. Drafts are currently stored on this device.";
+      els.submitStatus.dataset.state = "error";
+    } else if (isBusy) {
+      els.submitStatus.textContent = submissionFeedback || "Preparing your report... Keep this page open.";
+      els.submitStatus.dataset.state = "progress";
+    } else if (submissionFeedback) {
+      els.submitStatus.textContent = submissionFeedback;
+      els.submitStatus.dataset.state = submissionFeedbackState;
     } else if (isSubmitted) {
-      els.submitStatus.textContent = `Submitted ${formatDateTime(submission.submittedAt)}. Edit any field to prepare an updated submission.`;
+      els.submitStatus.textContent = `Submitted ${formatDateTime(submission.submittedAt)}. Email sent. Download PDF is ready.`;
+      els.submitStatus.dataset.state = "success";
     } else {
-      els.submitStatus.textContent = "Draft saved on this device. Submit to store the report and email its PDF.";
+      els.submitStatus.textContent = "Draft saved on this device. Submit to email the PDF report.";
+      els.submitStatus.dataset.state = "";
     }
   }
 
@@ -2286,20 +2293,23 @@
     if (!validateSubmissionForExport(submission) || !validateRequiredMetadata(submission)) return;
     if (activeSubmissionSubmitId === submission.id) return;
     const filename = `${getReportFilenameBase(submission)}.pdf`;
-    const recipientText = CHECKSHEET_EMAIL_RECIPIENTS.join(" and ");
-    if (!window.confirm(`Submit ${filename}? The PDF and checklist data will be stored in Google Drive and the PDF will be emailed to ${recipientText}.`)) return;
 
     activeSubmissionSubmitId = submission.id;
+    submissionFeedback = "Preparing the PDF on this device... Keep this page open.";
+    submissionFeedbackState = "progress";
     submission.submissionStatus = "Draft";
     submission.pendingSubmitId ||= uid("submit");
     updateSubmissionTitle(submission);
     saveState();
     renderSubmissionActions(submission);
     try {
+      await new Promise((resolve) => window.setTimeout(resolve, 60));
       const pdf = await generateSubmissionPdf(submission);
       if (pdf.size > 46 * 1024 * 1024) {
         throw new Error("This report is too large to submit. Reduce the number of photos and try again.");
       }
+      submissionFeedback = "PDF ready. Sending the report securely...";
+      renderSubmissionActions(submission);
       const pdfBase64 = await blobToBase64(pdf);
       const record = buildCloudSubmissionRecord(submission);
       const result = await submitThroughGoogleBridge({
@@ -2315,9 +2325,14 @@
       submission.cloudFileUrl = result?.fileUrl || "";
       submission.updatedAt = submission.submittedAt;
       saveState();
-      toast("Submitted and emailed to both recipients. Download your PDF when ready.");
+      submissionFeedback = "Report submitted successfully. Email sent; your PDF is ready to download.";
+      submissionFeedbackState = "success";
+      toast("Report submitted and emailed. Your PDF is ready.", 6000);
     } catch (error) {
-      toast(error.message || "Submission failed. Your draft is still saved on this device.");
+      const message = String(error?.message || "Submission failed.").replace(/\b[\w.%+-]+@[\w.-]+\.[A-Z]{2,}\b/gi, "configured recipient");
+      submissionFeedback = `${message} Your draft is still saved on this device.`;
+      submissionFeedbackState = "error";
+      toast(submissionFeedback, 7000);
     } finally {
       activeSubmissionSubmitId = "";
       saveState();
@@ -2341,7 +2356,7 @@
   }
 
   async function generateSubmissionPdf(submission) {
-    if (typeof window.html2pdf !== "function") throw new Error("The PDF generator is unavailable. Check your internet connection and reload the app.");
+    if (typeof window.html2pdf !== "function") throw new Error("The built-in PDF generator did not load. Reload the app, then submit again.");
     await renderPrintReport(submission);
     const style = document.createElement("style");
     style.dataset.pdfExportStyles = "true";
@@ -2436,7 +2451,7 @@
       let bridgeOrigin = "";
       const bridgeToken = uid("bridge");
       const initInterval = window.setInterval(sendBridgeInit, 250);
-      const timeout = window.setTimeout(() => finish(new Error("Google submission timed out. Sign in to your Google account, then retry.")), 90000);
+      const timeout = window.setTimeout(() => finish(new Error("Google submission timed out. Check your connection and try again.")), 180000);
       const finish = (error, result) => {
         window.clearInterval(initInterval);
         window.clearTimeout(timeout);
@@ -3304,7 +3319,7 @@
     navigator.storage.persist().catch(() => {});
   }
 
-  function toast(message) {
+  function toast(message, duration = 3200) {
     const oldToast = document.querySelector(".toast");
     if (oldToast) oldToast.remove();
     const element = document.createElement("div");
@@ -3322,7 +3337,7 @@
       zIndex: 1000
     });
     document.body.appendChild(element);
-    setTimeout(() => element.remove(), 2200);
+    setTimeout(() => element.remove(), duration);
   }
 
   function downloadJson(value, filename) {

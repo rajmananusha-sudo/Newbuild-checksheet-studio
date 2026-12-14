@@ -1,13 +1,14 @@
-const CACHE_NAME = "civil-checksheet-studio-v41";
+const CACHE_NAME = "civil-checksheet-studio-v42";
 const APP_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261214-submit-email-17",
-  "./templates.js?v=20261214-submit-email-17",
-  "./templates-extra.js?v=20261214-submit-email-17",
-  "./templates-hoto.js?v=20261214-submit-email-17",
-  "./backend-config.js?v=20261214-submit-email-17",
-  "./app.js?v=20261214-submit-email-17",
+  "./styles.css?v=20261214-mobile-submit-18",
+  "./templates.js?v=20261214-mobile-submit-18",
+  "./templates-extra.js?v=20261214-mobile-submit-18",
+  "./templates-hoto.js?v=20261214-mobile-submit-18",
+  "./backend-config.js?v=20261214-mobile-submit-18",
+  "./app.js?v=20261214-mobile-submit-18",
+  "./vendor/html2pdf.bundle.min.js?v=0.14.0",
   "./manifest.webmanifest",
   "./icon.svg"
 ];
