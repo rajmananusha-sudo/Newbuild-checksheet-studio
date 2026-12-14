@@ -7,6 +7,7 @@
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Crect width='640' height='480' fill='%23e2e8f0'/%3E%3Cpath d='M188 304l74-86 58 68 42-48 90 104H188z' fill='%2394a3b8'/%3E%3Ccircle cx='432' cy='162' r='34' fill='%23cbd5e1'/%3E%3C/svg%3E";
   const PHOTO_LIMIT = 4;
   const PERSONNEL_ENTRY_LIMIT = 8;
+  const AIRTEL_HOTO_TEMPLATE_ID = "tpl-airtel-hoto-checklist";
   const REBOUND_HAMMER_TEMPLATE_ID = "tpl-rebound-hammer-checklist";
   const TEMPLATE_PHOTO_LIMITS = {
     "tpl-rfai-checklist": 1,
@@ -1919,17 +1920,25 @@
   }
 
   function ensureSubmissionShape(submission) {
-    const currentPtwTemplate = PTW_TEMPLATE_CONFIG[submission.templateId]
-      ? state.templates.find((item) => item.id === submission.templateId)
-      : null;
+    const currentTemplate = state.templates.find((item) => item.id === submission.templateId);
+    const currentPtwTemplate = PTW_TEMPLATE_CONFIG[submission.templateId] ? currentTemplate : null;
     const savedTemplate = submission.templateSnapshot;
     const migratePtwTemplate = Boolean(
       currentPtwTemplate && (Number(savedTemplate?.schemaVersion) || 0) < (Number(currentPtwTemplate.schemaVersion) || 0)
+    );
+    const migrateHotoTemplate = Boolean(
+      submission.templateId === AIRTEL_HOTO_TEMPLATE_ID && currentTemplate &&
+      (Number(savedTemplate?.schemaVersion) || 0) < (Number(currentTemplate.schemaVersion) || 0)
     );
     const template = migratePtwTemplate
       ? currentPtwTemplate
       : savedTemplate || state.templates.find((item) => item.id === submission.templateId) || defaultTemplate;
     submission.templateSnapshot = normalizeTemplate(template);
+    if (migrateHotoTemplate) {
+      const identitySection = submission.templateSnapshot.sections.find((section) => section.id === "hoto-site-identity");
+      if (identitySection) identitySection.items = identitySection.items.filter((item) => !["2", "3", "3a"].includes(item.id));
+      submission.templateSnapshot.schemaVersion = currentTemplate.schemaVersion;
+    }
     submission.meta ||= {};
     migrateStandardMeta(submission.meta);
     if (migratePtwTemplate) {
@@ -1979,6 +1988,7 @@
       }
     });
     if (submission.templateId === "tpl-rfai-document-checklist") updateSubmissionTitle(submission);
+    if (migrateHotoTemplate) saveState();
   }
 
   function getActiveSubmission() {

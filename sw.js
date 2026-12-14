@@ -1,12 +1,12 @@
-const CACHE_NAME = "civil-checksheet-studio-v37";
+const CACHE_NAME = "civil-checksheet-studio-v38";
 const APP_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261214-report-filename-format-13",
-  "./templates.js?v=20261214-report-filename-format-13",
-  "./templates-extra.js?v=20261214-report-filename-format-13",
-  "./templates-hoto.js?v=20261214-report-filename-format-13",
-  "./app.js?v=20261214-report-filename-format-13",
+  "./styles.css?v=20261214-hoto-duplicate-points-14",
+  "./templates.js?v=20261214-hoto-duplicate-points-14",
+  "./templates-extra.js?v=20261214-hoto-duplicate-points-14",
+  "./templates-hoto.js?v=20261214-hoto-duplicate-points-14",
+  "./app.js?v=20261214-hoto-duplicate-points-14",
   "./manifest.webmanifest",
   "./icon.svg"
 ];

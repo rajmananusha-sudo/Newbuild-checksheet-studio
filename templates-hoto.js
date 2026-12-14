@@ -53,9 +53,6 @@
       description: "Site configuration, access, tenancy, and basic site identity.",
       items: hotoItems([
         ["1", "Site configuration (height class)", "List", "Always", "Ground Based Tower (GBT)|Rooftop Tower (RTT)|Rooftop Pole (RTP)|Cell On Wheels (COW)|Monopole|Guyed Mast", true],
-        ["2", "Country", "List", "Always", "Uganda|Nigeria|Zambia|Kenya|Tanzania|Ghana|Rwanda|Other"],
-        ["3", "Site ID", "Text", "Always", "", true],
-        ["3a", "Site name", "Text", "Always"],
         ["4", "Access to site", "List", "Always", "24/7 Motorized Road Access|Restricted Time Road Access|Footpath / Walking Access Only|Key with Landlord|Key with Security Guard", true],
         ["5", "24 hour access available", "List", "Always", "Yes|No|Conditional"],
         ["6", "Site level vs nearby road", "List", "Always", "At level with road|Elevated above road|Depressed below road level (risk of waterlogging)"],
@@ -304,6 +301,7 @@
 
   window.CHECKSHEET_TEMPLATES.push({
     id: "tpl-airtel-hoto-checklist",
+    schemaVersion: 2,
     name: "Airtel HOTO Checklist",
     revision: "Embedded",
     source: "Indus Towers Africa Passive Site Audit & Takeover Checksheet",
