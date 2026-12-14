@@ -367,6 +367,13 @@ button svg,
   gap: 6px;
 }
 
+.field-control-prefilled {
+  padding: 8px;
+  border-left: 3px solid var(--teal);
+  border-radius: 4px;
+  background: #effaf8;
+}
+
 .checklist-picker {
   display: grid;
   grid-template-columns: repeat(4, minmax(150px, 1fr)) minmax(120px, auto);
@@ -416,6 +423,7 @@ button svg,
   margin: 0;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.45;
 }
 
 .field-control textarea,

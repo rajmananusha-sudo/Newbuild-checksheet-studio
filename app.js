@@ -564,8 +564,7 @@
       const submission = getActiveSubmission();
       if (!submission || !validateSubmissionForExport(submission)) return;
       persistActiveSubmission();
-      await renderPrintReport(submission);
-      setTimeout(() => window.print(), 100);
+      await printSubmissionPdf(submission);
     });
 
     els.exportExcelBtn.addEventListener("click", () => {
@@ -844,9 +843,10 @@
     const submission = getActiveSubmission() || createSubmission(state.templates[0].id);
     ensureSubmissionShape(submission);
     const template = submission.templateSnapshot;
-    const supportsMetadataPrefill = template.siteFields.some((field) => field.autoFillFromPrevious?.length);
-    const metadataPrefill = supportsMetadataPrefill && submission.meta.indus_id
-      ? prefillSiteMetadataFromSavedReports(submission, submission.meta.indus_id, true)
+    const indusIdField = template.siteFields.find(isIndusIdField);
+    const supportsMetadataPrefill = Boolean(indusIdField);
+    const metadataPrefill = supportsMetadataPrefill && submission.meta[indusIdField.id]
+      ? prefillSiteMetadataFromSavedReports(submission, submission.meta[indusIdField.id])
       : null;
 
     const activeGroup = getChecklistGroup(submission.templateId);
@@ -861,22 +861,26 @@
     els.auditMeta.innerHTML = siteFieldsHeading + template.siteFields
       .map((field) => renderMetaField(field, submission.meta[field.id] || ""))
       .join("") + (supportsMetadataPrefill
-        ? `<p class="field-status" data-metadata-prefill-status role="status">${escapeHtml(metadataPrefill ? metadataPrefillMessage(metadataPrefill) : "")}</p>`
+        ? `<p class="field-status" data-metadata-prefill-status role="status" aria-live="polite">${escapeHtml(metadataPrefill ? metadataPrefillMessage(metadataPrefill) : "Enter an Indus ID to check for saved site details.")}</p>`
         : "");
+
+    (metadataPrefill?.filledFieldIds || []).forEach((fieldId) => {
+      const input = Array.from(els.auditMeta.querySelectorAll("[data-meta]")).find((item) => item.dataset.meta === fieldId);
+      input?.closest(".field-control")?.classList.add("field-control-prefilled");
+    });
+    if (metadataPrefill?.filledCount) persistActiveSubmission(false);
 
     els.auditMeta.querySelectorAll("[data-meta]").forEach((input) => {
       const isPtwNumberPart = PTW_TEMPLATE_CONFIG[template.id] && ["country", "tsp_name", "ptw_serial"].includes(input.dataset.meta);
       const eventName = input.tagName === "SELECT" || isPtwNumberPart ? "change" : "input";
       input.addEventListener(eventName, () => {
+        input.closest(".field-control")?.classList.remove("field-control-prefilled");
         updateMetaField(submission, input);
       });
-      if (supportsMetadataPrefill && input.dataset.meta === "indus_id") {
+      if (isIndusIdField(template.siteFields.find((field) => field.id === input.dataset.meta))) {
         input.addEventListener("change", () => {
-          const result = prefillSiteMetadataFromSavedReports(submission, input.value, false);
-          template.siteFields.filter((field) => field.autoFillFromPrevious?.length).forEach((field) => {
-            const target = els.auditMeta.querySelector(`[data-meta="${field.id}"]`);
-            if (target) target.value = submission.meta[field.id] || "";
-          });
+          const result = prefillSiteMetadataFromSavedReports(submission, input.value);
+          applyMetadataPrefillToForm(result, template);
           const status = els.auditMeta.querySelector("[data-metadata-prefill-status]");
           if (status) status.textContent = metadataPrefillMessage(result);
           persistActiveSubmission(false);
@@ -888,6 +892,7 @@
     els.auditMeta.querySelectorAll("[data-meta-other]").forEach((input) => {
       input.addEventListener("input", () => {
         const fieldId = input.dataset.metaOther;
+        input.closest(".field-control")?.classList.remove("field-control-prefilled");
         submission.meta[fieldId] = input.value;
         updateSubmissionTitle(submission);
         persistActiveSubmission(false);
@@ -1134,34 +1139,130 @@
     return false;
   }
 
-  function prefillSiteMetadataFromSavedReports(submission, indusId, onlyFillEmpty) {
-    const normalizedId = String(indusId || "").trim().toLowerCase();
-    const fields = submission.templateSnapshot.siteFields.filter((field) => field.autoFillFromPrevious?.length);
-    if (!normalizedId) {
-      if (!onlyFillEmpty) fields.forEach((field) => { submission.meta[field.id] = ""; });
-      return { matched: false, hasValues: fields.some((field) => Boolean(submission.meta[field.id])) };
+  const GENERAL_META_ALIASES = {
+    site_id: ["site_id", "opco_site_id", "airtel_site_id"],
+    site_name: ["site_name", "work_location", "site_name_address", "location_of_work"],
+    country: ["country", "country_circle", "country_circle_name"],
+    tower_height: ["tower_height", "country_tower_height", "country-tower-height"],
+    site_type: ["site_type", "tower_type"],
+    build_partner: ["build_partner", "tsp_name", "partner_name", "vendor_name"],
+    quality_agency: ["quality_agency", "quality_audit_agency"],
+    site_supervisor_name: ["site_supervisor_name", "supervisor", "partner_supervisor"],
+    site_supervisor_contact: ["site_supervisor_contact", "site_supervisor_contact_number"]
+  };
+  const NON_REUSABLE_META_TERMS = /audit|inspection|permit|\bptw\b|engineer|\bauditor\b|signature|\bstatus\b|remarks?|comments?|verdict|punch.?list|summary|certification|date|time|serial|photo|evidence/i;
+
+  function isIndusIdField(field) {
+    if (!field) return false;
+    const identity = `${field.id || ""} ${field.label || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return /\bindus\s+(?:site\s+)?id\b/.test(identity);
+  }
+
+  function getSubmissionIndusId(submission) {
+    const field = submission.templateSnapshot.siteFields.find(isIndusIdField);
+    return getMetaValue(submission.meta, ["indus_id", "indus-id", "indus_site_id", "indus-site-id", field?.id].filter(Boolean));
+  }
+
+  function getReusableFieldKey(field) {
+    const id = String(field.id || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const label = String(field.label || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (/\bindus\s+(?:site\s+)?id\b/.test(`${id.replace(/_/g, " ")} ${label}`)) return "";
+    if (/site\s*id\s*\/\s*name|site\s+id\s+name/.test(label) || id === "site_id_name") return "site_id";
+    for (const [key, aliases] of Object.entries(GENERAL_META_ALIASES)) {
+      const terms = [key, ...aliases].map((value) => value.toLowerCase().replace(/_/g, " "));
+      if (terms.includes(id.replace(/_/g, " ")) || terms.includes(label)) return key;
     }
+    return id || label;
+  }
+
+  function isReusableGeneralField(field) {
+    if (isIndusIdField(field) || field.type === "personnel") return false;
+    const identity = `${field.id || ""} ${field.label || ""}`;
+    return !NON_REUSABLE_META_TERMS.test(identity);
+  }
+
+  function getReusableFieldValue(candidate, targetField) {
+    const targetKey = getReusableFieldKey(targetField);
+    const legacyCombinedField = (candidate.templateSnapshot.siteFields || []).find((field) =>
+      field.id === "site_id_name" || /site\s*id\s*\/\s*name|site\s+id\s+name/i.test(field.label || "")
+    );
+    if (legacyCombinedField && ["site_id", "site_name"].includes(targetKey)) {
+      const combined = String(candidate.meta?.[legacyCombinedField.id] || "");
+      const parts = combined.split(/\s+\/\s+|\r?\n|\s+\|\s+/).map((part) => part.trim()).filter(Boolean);
+      if (parts.length > 1) return targetKey === "site_id" ? parts[0] : parts.slice(1).join(" / ");
+    }
+    const aliases = [
+      ...(targetField.autoFillFromPrevious || []),
+      targetField.id,
+      ...(GENERAL_META_ALIASES[getReusableFieldKey(targetField)] || [])
+    ].filter(Boolean);
+    const directValue = getMetaValue(candidate.meta, aliases);
+    if (directValue) return directValue;
+
+    for (const sourceField of candidate.templateSnapshot.siteFields || []) {
+      if (getReusableFieldKey(sourceField) !== targetKey) continue;
+      const value = candidate.meta?.[sourceField.id];
+      if (value != null && typeof value !== "object" && String(value).trim()) return String(value).trim();
+    }
+    return "";
+  }
+
+  function canPrefillField(field, value) {
+    if (!value || field.type !== "select") return Boolean(value);
+    return field.options.includes(value) || field.allowOther;
+  }
+
+  function prefillSiteMetadataFromSavedReports(submission, indusId) {
+    const normalizedId = String(indusId || "").trim().toLowerCase();
+    const fields = submission.templateSnapshot.siteFields.filter(isReusableGeneralField);
+    if (!normalizedId) return { matched: false, hasValues: false, filledFieldIds: [], filledCount: 0, matchCount: 0 };
 
     const previous = state.submissions
       .filter((candidate) => {
         if (candidate.id === submission.id) return false;
-        const candidateId = getMetaValue(candidate.meta, ["indus_id", "indus-id", "indus_site_id", "indus-site-id"]);
+        const candidateId = getSubmissionIndusId(candidate);
         return candidateId.trim().toLowerCase() === normalizedId;
       })
       .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
 
+    const filledFieldIds = [];
     fields.forEach((field) => {
-      if (onlyFillEmpty && String(submission.meta[field.id] || "").trim()) return;
-      const value = previous
-        .map((candidate) => getMetaValue(candidate.meta, field.autoFillFromPrevious))
-        .find(Boolean) || "";
+      if (String(submission.meta[field.id] || "").trim()) return;
+      const value = previous.map((candidate) => getReusableFieldValue(candidate, field)).find(Boolean) || "";
+      if (!canPrefillField(field, value)) return;
       submission.meta[field.id] = value;
+      filledFieldIds.push(field.id);
     });
 
     return {
       matched: previous.length > 0,
-      hasValues: fields.some((field) => Boolean(String(submission.meta[field.id] || "").trim()))
+      hasValues: filledFieldIds.length > 0,
+      filledFieldIds,
+      filledCount: filledFieldIds.length,
+      matchCount: previous.length,
+      values: Object.fromEntries(filledFieldIds.map((fieldId) => [fieldId, submission.meta[fieldId]]))
     };
+  }
+
+  function applyMetadataPrefillToForm(result, template) {
+    (result.filledFieldIds || []).forEach((fieldId) => {
+      const field = template.siteFields.find((item) => item.id === fieldId);
+      const input = Array.from(els.auditMeta.querySelectorAll("[data-meta]")).find((item) => item.dataset.meta === fieldId);
+      const container = input?.closest(".field-control");
+      if (!field || !input || !container) return;
+      if (input.tagName === "SELECT") {
+        const otherInput = Array.from(container.querySelectorAll("[data-meta-other]")).find((item) => item.dataset.metaOther === fieldId);
+        if (field.options.includes(result.values?.[fieldId])) input.value = result.values[fieldId];
+        else if (field.allowOther && otherInput) {
+          input.value = "__other__";
+          otherInput.value = result.values[fieldId] || "";
+          otherInput.classList.remove("hidden");
+        }
+      } else {
+        input.value = result.values?.[fieldId] || "";
+      }
+      container.classList.add("field-control-prefilled");
+    });
   }
 
   function getMetaValue(meta, ids) {
@@ -1174,10 +1275,41 @@
 
   function metadataPrefillMessage(result) {
     if (!result) return "";
-    if (result.hasValues) return "Saved site details loaded.";
+    if (result.hasValues) return `Loaded ${result.filledCount} saved site detail${result.filledCount === 1 ? "" : "s"} from previous checksheet${result.matchCount === 1 ? "" : "s"}. Please verify the highlighted fields and update anything that changed.`;
     return result.matched
-      ? "A saved record exists, but it has no common details."
+      ? "Previous checksheets found for this Indus ID. Existing entries were kept; verify them and update any details that changed."
       : "No saved details found for this Indus ID.";
+  }
+
+  function getReportFilenameBase(submission) {
+    const meta = submission.meta || {};
+    const indusId = getSubmissionIndusId(submission) || "UnknownIndusID";
+    const siteField = submission.templateSnapshot.siteFields.find((field) => getReusableFieldKey(field) === "site_name");
+    const siteName = getMetaValue(meta, ["site_name", "work_location", "site_name_address", siteField?.id].filter(Boolean)) || "UnknownSite";
+    const checklistName = submission.templateSnapshot.name || "Checksheet";
+    return [indusId, siteName, checklistName]
+      .map((part) => String(part || "").normalize("NFKC")
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
+        .replace(/\s+/g, "_")
+        .replace(/_+/g, "_")
+        .replace(/^[._]+|[._]+$/g, "")
+        .slice(0, 90) || "Unknown")
+      .join("_");
+  }
+
+  async function printSubmissionPdf(submission) {
+    const originalTitle = document.title;
+    await renderPrintReport(submission);
+    document.title = getReportFilenameBase(submission);
+    let restoreTimeout;
+    const restoreTitle = () => {
+      document.title = originalTitle;
+      window.removeEventListener("afterprint", restoreTitle);
+      clearTimeout(restoreTimeout);
+    };
+    window.addEventListener("afterprint", restoreTitle, { once: true });
+    restoreTimeout = setTimeout(restoreTitle, 60000);
+    setTimeout(() => window.print(), 100);
   }
 
   function renderSummary(submission) {
@@ -1721,8 +1853,7 @@
         render();
         return;
       }
-      await renderPrintReport(submission);
-      setTimeout(() => window.print(), 100);
+      await printSubmissionPdf(submission);
     }
     if (action === "copy") {
       const copy = deepClone(submission);
@@ -2987,7 +3118,7 @@
     window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.aoa_to_sheet(summaryRows), "Audit Summary");
     window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.aoa_to_sheet(checkpointRows), "Checkpoints");
     window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.aoa_to_sheet(photoRows), "Photo Evidence");
-    const fileName = `${slugify(template.name)}-${slugify(submission.meta.site_id || submission.meta.site_name || "site")}.xlsx`;
+    const fileName = `${getReportFilenameBase(submission)}.xlsx`;
     window.XLSX.writeFile(workbook, fileName);
   }
 
