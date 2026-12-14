@@ -1128,6 +1128,21 @@ button svg,
     background: #e2e8f0;
   }
 
+  .print-hoto-table {
+    table-layout: fixed;
+    font-size: 8px;
+  }
+
+  .print-hoto-table th:nth-child(1) { width: 5%; }
+  .print-hoto-table th:nth-child(2) { width: 36%; }
+  .print-hoto-table th:nth-child(3) { width: 10%; }
+  .print-hoto-table th:nth-child(4) { width: 18%; }
+  .print-hoto-table th:nth-child(5) { width: 31%; }
+
+  .print-hoto-table td {
+    overflow-wrap: anywhere;
+  }
+
   .print-reading-table {
     table-layout: fixed;
     font-size: 9px;

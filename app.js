@@ -115,7 +115,7 @@
       workstream: "",
       templateIds: ["tpl-ptw-height", "tpl-ptw-electrical", "tpl-ptw-excavation"]
     },
-    { function: "O&M", team: "", workstream: "", templateIds: [] }
+    { function: "O&M", team: "", workstream: "", templateIds: ["tpl-airtel-hoto-checklist"] }
   ];
   const QA_WORKSTREAMS = ["Casting", "RFAI", "FAT", "Grid"];
   const PTW_MONTH_NAMES = [
@@ -497,6 +497,7 @@
     els.newAuditBtn = document.getElementById("new-audit-btn");
     els.saveDraftBtn = document.getElementById("save-draft-btn");
     els.exportPdfBtn = document.getElementById("export-pdf-btn");
+    els.exportExcelBtn = document.getElementById("export-excel-btn");
     els.auditMeta = document.getElementById("audit-meta");
     els.auditSummary = document.getElementById("audit-summary");
     els.checklistSections = document.getElementById("checklist-sections");
@@ -561,10 +562,17 @@
 
     els.exportPdfBtn.addEventListener("click", async () => {
       const submission = getActiveSubmission();
-      if (!submission || !validatePtwRequiredFields(submission)) return;
+      if (!submission || !validateSubmissionForExport(submission)) return;
       persistActiveSubmission();
       await renderPrintReport(submission);
       setTimeout(() => window.print(), 100);
+    });
+
+    els.exportExcelBtn.addEventListener("click", () => {
+      const submission = getActiveSubmission();
+      if (!submission || !validateSubmissionForExport(submission)) return;
+      persistActiveSubmission();
+      exportSubmissionExcel(submission);
     });
 
     els.importTemplateBtn.addEventListener("click", () => els.templateFile.click());
@@ -1113,6 +1121,19 @@
     return false;
   }
 
+  function validateSubmissionForExport(submission) {
+    if (!validatePtwRequiredFields(submission)) return false;
+    if (!submission.templateSnapshot.hoto) return true;
+    ensureSubmissionShape(submission);
+    const missing = submission.templateSnapshot.siteFields.filter((field) =>
+      field.required && !String(submission.meta[field.id] || "").trim()
+    );
+    if (!missing.length) return true;
+    toast(`Complete required HOTO details: ${missing.map((field) => field.label).join(", ")}.`);
+    els.auditMeta.querySelector(`[data-meta="${missing[0].id}"]`)?.focus();
+    return false;
+  }
+
   function prefillSiteMetadataFromSavedReports(submission, indusId, onlyFillEmpty) {
     const normalizedId = String(indusId || "").trim().toLowerCase();
     const fields = submission.templateSnapshot.siteFields.filter((field) => field.autoFillFromPrevious?.length);
@@ -1190,6 +1211,23 @@
           </div>
         `)
         .join("");
+    }
+    if (submission.templateSnapshot.hoto) {
+      const stats = getStats(submission);
+      return [
+        ["Total Checkpoints", stats.total],
+        ["Pass", stats.pass],
+        ["Defect", stats.defect],
+        ["Fail", stats.fail],
+        ["N/A", stats.na],
+        ["Pending", stats.pending],
+        ["Photos", stats.photos]
+      ].map(([label, value]) => `
+        <div class="summary-item">
+          <strong>${value}</strong>
+          <span>${label}</span>
+        </div>
+      `).join("");
     }
     if (PTW_TEMPLATE_CONFIG[submission.templateId]) {
       const stats = getStats(submission);
@@ -1305,13 +1343,42 @@
                 ).join("")}
               </select>
             `}
+            ${renderAnswerControl(item, response)}
             <label>${escapeHtml(fieldLabel)}</label>
             <textarea data-response-field="remarks" placeholder="${escapeAttr(fieldLabel)}">${escapeHtml(
               response.remarks || ""
             )}</textarea>
+            ${item.photoRequired ? renderPhotoUploader("item", item.id, response.photos || [], item.photoLimit || PHOTO_LIMIT) : ""}
           </div>
         `}
       </article>
+    `;
+  }
+
+  function renderAnswerControl(item, response) {
+    if (!item.answerType) return "";
+    const label = item.answerLabel || "Recorded value";
+    if (item.answerType === "select") {
+      return `
+        <label>${escapeHtml(label)}</label>
+        <select data-response-field="value">
+          <option value="">Select...</option>
+          ${(item.answerOptions || []).map((option) =>
+            `<option value="${escapeAttr(option)}" ${response.value === option ? "selected" : ""}>${escapeHtml(option)}</option>`
+          ).join("")}
+        </select>
+      `;
+    }
+    if (item.answerType === "textarea") {
+      return `
+        <label>${escapeHtml(label)}</label>
+        <textarea data-response-field="value" placeholder="${escapeAttr(item.answerPlaceholder || label)}">${escapeHtml(response.value || "")}</textarea>
+      `;
+    }
+    return `
+      <label>${escapeHtml(label)}</label>
+      <input type="${item.answerType === "number" ? "number" : item.answerType === "date" ? "date" : "text"}" ${item.answerType === "number" ? 'step="any" inputmode="decimal"' : ""}
+        data-response-field="value" placeholder="${escapeAttr(item.answerPlaceholder || label)}" value="${escapeAttr(response.value || "")}" />
     `;
   }
 
@@ -1749,9 +1816,11 @@
           submission.itemResponses[item.id] = {
             status: "Pending",
             remarks: "",
-            photos: []
+            photos: [],
+            value: ""
           };
         }
+        submission.itemResponses[item.id].value ??= "";
         if (item.readingCount) {
           const response = submission.itemResponses[item.id];
           response.readings = Array.from({ length: item.readingCount }, (_, index) => response.readings?.[index] ?? "");
@@ -1790,7 +1859,8 @@
   }
 
   function getItemResponse(submission, itemId) {
-    submission.itemResponses[itemId] ||= { status: "Pending", remarks: "", photos: [] };
+    submission.itemResponses[itemId] ||= { status: "Pending", remarks: "", photos: [], value: "" };
+    submission.itemResponses[itemId].value ??= "";
     return submission.itemResponses[itemId];
   }
 
@@ -1806,9 +1876,12 @@
 
   async function addPhotos(submission, scope, key, files) {
     const photos = getPhotos(submission, scope, key);
+    const itemPhotoLimit = scope === "item"
+      ? submission.templateSnapshot.sections.flatMap((section) => section.items).find((item) => item.id === key)?.photoLimit
+      : 0;
     const pointLimit = scope === "requirement"
       ? submission.templateSnapshot.photoRequirements.find((requirement) => requirement.id === key)?.limit || PHOTO_LIMIT
-      : PHOTO_LIMIT;
+      : itemPhotoLimit || PHOTO_LIMIT;
     const available = pointLimit - photos.length;
     if (available <= 0) return;
     const selected = Array.from(files).slice(0, available);
@@ -2035,6 +2108,28 @@
         photos: reqPhotos
       };
     }
+    if (submission.templateSnapshot.hoto) {
+      const items = submission.templateSnapshot.sections.flatMap((section) => section.items)
+        .filter((item) => !item.excludeFromStats && !item.commentOnly && !item.hideStatus);
+      const responses = items.map((item) => getItemResponse(submission, item.id));
+      const pass = responses.filter((response) => response.status === "Pass").length;
+      const defect = responses.filter((response) => response.status === "Defect").length;
+      const fail = responses.filter((response) => response.status === "Fail").length;
+      const na = responses.filter((response) => response.status === "N/A").length;
+      const photos = getPhotoBuckets(submission).reduce((sum, bucket) => sum + bucket.length, 0);
+      return {
+        total: items.length,
+        ok: pass,
+        notOk: defect + fail,
+        partial: 0,
+        na,
+        pending: Math.max(0, items.length - pass - defect - fail - na),
+        photos,
+        pass,
+        defect,
+        fail
+      };
+    }
     const complianceDenominator = Math.floor(Number(submission.templateSnapshot.photoComplianceDenominator) || 0);
     if (complianceDenominator > 0) {
       const requirements = submission.templateSnapshot.photoRequirements || [];
@@ -2120,7 +2215,15 @@
     }
     els.sidebarMetrics.style.display = "";
     const stats = getStats(submission);
-    const metrics = submission.templateSnapshot.photoComplianceDenominator
+    const metrics = submission.templateSnapshot.hoto
+      ? [
+          ["Pass", stats.pass],
+          ["Defect", stats.defect],
+          ["Fail", stats.fail],
+          ["Pending", stats.pending],
+          ["Photos", stats.photos]
+        ]
+      : submission.templateSnapshot.photoComplianceDenominator
       ? [
           ["Days", `${stats.daysDocumented}/${stats.total}`],
           ["Compliance", `${stats.compliancePercent.toFixed(1)}%`],
@@ -2317,7 +2420,16 @@
         curveValueLabel: item.curveValueLabel || "",
         commentOnly: Boolean(item.commentOnly),
         hideStatus: Boolean(item.hideStatus),
-        statusOptions: Array.isArray(item.statusOptions) ? item.statusOptions.map(String).filter(Boolean) : []
+        statusOptions: Array.isArray(item.statusOptions) ? item.statusOptions.map(String).filter(Boolean) : [],
+        answerLabel: item.answerLabel || "",
+        answerType: ["select", "number", "textarea", "date", "text"].includes(item.answerType) ? item.answerType : "",
+        answerOptions: Array.isArray(item.answerOptions) ? item.answerOptions.map(String) : [],
+        answerPlaceholder: item.answerPlaceholder || "",
+        condition: item.condition || "",
+        mandatory: Boolean(item.mandatory),
+        photoRequired: Boolean(item.photoRequired),
+        photoLimit: Math.max(1, Math.floor(Number(item.photoLimit) || normalized.photoLimit)),
+        excludeFromStats: Boolean(item.excludeFromStats)
       }))
     }));
     normalized.photoRequirements = (normalized.photoRequirements || []).map((requirement, index) => {
@@ -2502,6 +2614,7 @@
                 <td>${escapeHtml(item.id)}</td>
                 <td><strong>${escapeHtml(item.item)}</strong><br />${escapeHtml(item.criteria)}</td>
                 <td>${escapeHtml(item.commentOnly || item.hideStatus ? "-" : response.status || "Pending")}</td>
+                ${template.hasRecordedValues ? `<td>${escapeHtml(response.value || "-")}</td>` : ""}
                 <td>${escapeHtml(remarks || "-")}</td>
               </tr>
             `;
@@ -2511,9 +2624,9 @@
           <section class="print-section">
             <h2>${escapeHtml(section.title)}</h2>
             ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
-            <table class="print-table">
+            <table class="print-table ${template.hasRecordedValues ? "print-hoto-table" : ""}">
               <thead>
-                <tr><th>ID</th><th>Checkpoint / Requirement</th><th>Status</th><th>Remarks / Actual Value</th></tr>
+                <tr><th>ID</th><th>Checkpoint / Requirement</th><th>Status</th>${template.hasRecordedValues ? "<th>Recorded Value</th>" : ""}<th>Remarks / Actual Value</th></tr>
               </thead>
               <tbody>${rows}</tbody>
             </table>
@@ -2522,6 +2635,17 @@
       })
       .join("");
 
+    const checkpointPhotoHtml = template.hoto
+      ? await Promise.all(template.sections.flatMap((section) => section.items)
+          .filter((item) => getItemResponse(submission, item.id).photos?.length)
+          .map(async (item) => {
+            const photos = await Promise.all(getItemResponse(submission, item.id).photos.map(async (photo) => {
+              const src = await resolvePhotoSrc(photo);
+              return `<div class="print-photo"><div class="photo-image-frame"><img src="${escapeAttr(src)}" alt="Checkpoint ${escapeAttr(item.id)} evidence photo" /></div></div>`;
+            }));
+            return `<div class="print-photo-group"><h2>${escapeHtml(item.id)}. ${escapeHtml(item.item)}</h2><div class="print-photos">${photos.join("")}</div></div>`;
+          }))
+      : [];
     const photoRequirementHtml = template.photoRequirements?.length
       ? await Promise.all(
           template.photoRequirements.map(async (requirement) => {
@@ -2552,11 +2676,12 @@
           })
         )
       : [];
-    const photoSection = photoRequirementHtml.length
+    const photoGroups = [...checkpointPhotoHtml, ...photoRequirementHtml];
+    const photoSection = photoGroups.length
       ? `
         <section class="print-section print-photo-documentation ${TEMPLATE_PHOTO_LIMITS[template.id] === 1 ? "print-photo-two-up" : ""}">
           <h2>Photographic Documentation</h2>
-          ${photoRequirementHtml.join("")}
+          ${photoGroups.join("")}
         </section>
       `
       : "";
@@ -2574,7 +2699,17 @@
             ["Awaiting Readings", stats.pending],
             ["Photos", stats.photos]
           ]
-        : PTW_TEMPLATE_CONFIG[template.id]
+        : template.hoto
+          ? [
+              ["Total Checkpoints", stats.total],
+              ["Pass", stats.pass],
+              ["Defect", stats.defect],
+              ["Fail", stats.fail],
+              ["N/A", stats.na],
+              ["Pending", stats.pending],
+              ["Photos", stats.photos]
+            ]
+          : PTW_TEMPLATE_CONFIG[template.id]
           ? [
               ["Total", stats.total],
               ["Yes", stats.yes],
@@ -2636,7 +2771,10 @@
   function statusPill(status) {
     const statusClasses = {
       OK: "status-ok",
+      Pass: "status-ok",
       "Not OK": "status-not-ok",
+      Defect: "status-not-ok",
+      Fail: "status-not-ok",
       "Partial OK": "status-partial",
       "N/A": "status-na"
     };
@@ -2779,6 +2917,78 @@
     link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  function exportSubmissionExcel(submission) {
+    if (!window.XLSX) {
+      toast("Excel export is unavailable. Check your internet connection and reload the app.");
+      return;
+    }
+    ensureSubmissionShape(submission);
+    const template = submission.templateSnapshot;
+    const stats = getStats(submission);
+    const workbook = window.XLSX.utils.book_new();
+    const summaryRows = [
+      ["Checklist", template.name],
+      ["Report Title", submission.title || template.name],
+      ["Generated", new Date().toISOString()],
+      ...template.siteFields.map((field) => [field.label, submission.meta[field.id] || ""]),
+      ["Total Checkpoints", stats.total],
+      ...(template.hoto
+        ? [["Pass", stats.pass], ["Defect", stats.defect], ["Fail", stats.fail], ["N/A", stats.na]]
+        : [["OK", stats.ok], ["Not OK", stats.notOk], ["N/A", stats.na]]),
+      ["Pending", stats.pending],
+      ["Photos", stats.photos]
+    ];
+    const checkpointRows = [[
+      "Section", "Checkpoint ID", "Checkpoint", "Acceptance Criteria", "Mandatory", "Condition",
+      "Recorded Value", "Status", "Remarks", "Photo Count"
+    ]];
+    const photoRows = [["Photo Point", "Checkpoint ID", "Captured At", "Latitude", "Longitude", "Upload Status"]];
+
+    template.sections.forEach((section) => {
+      section.items.forEach((item) => {
+        const response = getItemResponse(submission, item.id);
+        checkpointRows.push([
+          section.title,
+          item.id,
+          item.item,
+          item.criteria,
+          item.mandatory ? "Yes" : "No",
+          item.condition,
+          response.value || "",
+          response.status || "Pending",
+          [response.description, response.remarks].filter(Boolean).join("\n"),
+          response.photos?.length || 0
+        ]);
+        (response.photos || []).forEach((photo) => photoRows.push([
+          item.item,
+          item.id,
+          photo.capturedAt || "",
+          photo.location?.latitude ?? "",
+          photo.location?.longitude ?? "",
+          "Uploaded"
+        ]));
+      });
+    });
+    (template.photoRequirements || []).forEach((requirement) => {
+      const photos = getPhotoEvidence(submission, requirement.id).photos || [];
+      if (!photos.length) photoRows.push([requirement.title, "", "", "", "", "Not uploaded"]);
+      photos.forEach((photo) => photoRows.push([
+        requirement.title,
+        "",
+        photo.capturedAt || "",
+        photo.location?.latitude ?? "",
+        photo.location?.longitude ?? "",
+        "Uploaded"
+      ]));
+    });
+
+    window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.aoa_to_sheet(summaryRows), "Audit Summary");
+    window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.aoa_to_sheet(checkpointRows), "Checkpoints");
+    window.XLSX.utils.book_append_sheet(workbook, window.XLSX.utils.aoa_to_sheet(photoRows), "Photo Evidence");
+    const fileName = `${slugify(template.name)}-${slugify(submission.meta.site_id || submission.meta.site_name || "site")}.xlsx`;
+    window.XLSX.writeFile(workbook, fileName);
   }
 
   function uid(prefix) {
