@@ -1286,15 +1286,29 @@
     const indusId = getSubmissionIndusId(submission) || "UnknownIndusID";
     const siteField = submission.templateSnapshot.siteFields.find((field) => getReusableFieldKey(field) === "site_name");
     const siteName = getMetaValue(meta, ["site_name", "work_location", "site_name_address", siteField?.id].filter(Boolean)) || "UnknownSite";
-    const checklistName = submission.templateSnapshot.name || "Checksheet";
+    const checklistName = getReportChecklistLabel(submission.templateSnapshot.name || "Checksheet");
     return [indusId, siteName, checklistName]
       .map((part) => String(part || "").normalize("NFKC")
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
-        .replace(/\s+/g, "_")
-        .replace(/_+/g, "_")
-        .replace(/^[._]+|[._]+$/g, "")
+        .replace(/\s+/g, " ")
+        .replace(/^[. ]+|[. ]+$/g, "")
         .slice(0, 90) || "Unknown")
       .join("_");
+  }
+
+  function getReportDisplayTitle(submission) {
+    const meta = submission.meta || {};
+    const siteField = submission.templateSnapshot.siteFields.find((field) => getReusableFieldKey(field) === "site_name");
+    const siteName = getMetaValue(meta, ["site_name", "work_location", "site_name_address", siteField?.id].filter(Boolean));
+    return getSubmissionIndusId(submission) && siteName
+      ? getReportFilenameBase(submission)
+      : submission.title || submission.templateSnapshot.name || "Untitled audit";
+  }
+
+  function getReportChecklistLabel(name) {
+    return String(name)
+      .replace(/^Civil Installation \(C-2\) Stage Audit Check Sheet$/i, "Civil installation (C2)")
+      .replace(/^Civil Installation \(C-3\) Stage Audit Check Sheet$/i, "Civil installation (C3)");
   }
 
   async function printSubmissionPdf(submission) {
@@ -1795,7 +1809,7 @@
         return `
           <article class="report-item">
             <div>
-              <h3>${escapeHtml(submission.title || "Untitled audit")}</h3>
+              <h3>${escapeHtml(getReportDisplayTitle(submission))}</h3>
               <p class="muted">${escapeHtml(submission.templateSnapshot?.name || "Template")} · Updated ${formatDateTime(
                 submission.updatedAt
               )}</p>
@@ -2211,13 +2225,7 @@
   }
 
   function updateSubmissionTitle(submission) {
-    const meta = submission.meta || {};
-    const siteField = submission.templateSnapshot.siteFields.find((field) => /site/i.test(field.label));
-    const site = siteField ? meta[siteField.id] : "";
-    const hasEngineerField = submission.templateSnapshot.siteFields.some((field) => field.id === "audit_engineer");
-    const engineer = hasEngineerField ? meta.audit_engineer || meta.auditor || "" : "";
-    const fallback = submission.templateSnapshot.name;
-    submission.title = [site, engineer].filter(Boolean).join(" - ") || fallback;
+    submission.title = getReportDisplayTitle(submission);
   }
 
   function getStats(submission) {
@@ -3061,7 +3069,7 @@
     const workbook = window.XLSX.utils.book_new();
     const summaryRows = [
       ["Checklist", template.name],
-      ["Report Title", submission.title || template.name],
+      ["Report Title", getReportDisplayTitle(submission)],
       ["Generated", new Date().toISOString()],
       ...template.siteFields.map((field) => [field.label, submission.meta[field.id] || ""]),
       ["Total Checkpoints", stats.total],
