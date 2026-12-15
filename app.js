@@ -891,12 +891,14 @@
 
     els.auditMeta.querySelectorAll("[data-meta]").forEach((input) => {
       const isPtwNumberPart = PTW_TEMPLATE_CONFIG[template.id] && ["country", "tsp_name", "ptw_serial"].includes(input.dataset.meta);
+      const isIndusIdInput = isIndusIdField(template.siteFields.find((field) => field.id === input.dataset.meta));
       const eventName = input.tagName === "SELECT" || isPtwNumberPart ? "change" : "input";
       input.addEventListener(eventName, () => {
+        if (isIndusIdInput) input.value = input.value.toUpperCase().replace(/\s+/g, "");
         input.closest(".field-control")?.classList.remove("field-control-prefilled");
         updateMetaField(submission, input);
       });
-      if (isIndusIdField(template.siteFields.find((field) => field.id === input.dataset.meta))) {
+      if (isIndusIdInput) {
         input.addEventListener("change", () => {
           const result = prefillSiteMetadataFromSavedReports(submission, input.value);
           applyMetadataPrefillToForm(result, template);
@@ -983,6 +985,7 @@
     const type = field.type || "text";
     const required = field.required ? "required" : "";
     const readOnly = field.readOnly ? "readonly" : "";
+    const indusId = isIndusIdField(field);
     if (type === "personnel") return renderPersonnelMetaField(field, value);
     if (type === "select") {
       const options = field.options || [];
@@ -1028,7 +1031,7 @@
         }</label>
         <input id="meta-${escapeAttr(field.id)}" data-meta="${escapeAttr(field.id)}" type="${escapeAttr(
           type
-        )}" value="${escapeAttr(value)}" ${required} ${readOnly} />
+        )}" value="${escapeAttr(value)}" ${required} ${readOnly} ${indusId ? 'pattern="(UG|ZM|NG)-[0-9]{7}" minlength="10" maxlength="10" placeholder="UG-1000023" autocomplete="off" autocapitalize="characters" title="Use UG-, ZM-, or NG- followed by exactly 7 digits, for example UG-1000023."' : ""} />
       </div>
     `;
   }
@@ -1096,6 +1099,9 @@
       submission.meta[fieldId] = useOther ? otherInput?.value || "" : input.value;
     } else {
       submission.meta[fieldId] = input.value;
+    }
+    if (isIndusIdField(submission.templateSnapshot.siteFields.find((field) => field.id === fieldId))) {
+      submission.meta.indus_id = input.value;
     }
     if (["country", "tsp_name", "ptw_serial"].includes(fieldId) && PTW_TEMPLATE_CONFIG[submission.templateId]) {
       syncGeneratedPtwNumber(submission);
@@ -1970,6 +1976,10 @@
     assignHotoDisplayNumbers(submission.templateSnapshot);
     submission.meta ||= {};
     migrateStandardMeta(submission.meta);
+    const indusIdField = submission.templateSnapshot.siteFields.find(isIndusIdField);
+    if (indusIdField && !submission.meta[indusIdField.id] && submission.meta.indus_id) {
+      submission.meta[indusIdField.id] = submission.meta.indus_id;
+    }
     if (migratePtwTemplate) {
       submission.ptwTemplateMigrated = true;
       copyMetaIfEmpty(submission.meta, "site_name", ["site_name_id"]);
@@ -2422,11 +2432,21 @@
         ? !normalizePersonnelRows(value).some((person) => person.name.trim())
         : !String(value ?? "").trim();
     });
-    if (!missing.length) return true;
-    toast(`Complete required details: ${missing.map((field) => field.label).join(", ")}.`);
-    const input = els.auditMeta.querySelector(`[data-meta="${missing[0].id}"]`);
-    input?.focus();
-    return false;
+    if (missing.length) {
+      toast(`Complete required details: ${missing.map((field) => field.label).join(", ")}.`);
+      const input = els.auditMeta.querySelector(`[data-meta="${missing[0].id}"]`);
+      input?.focus();
+      return false;
+    }
+    const idField = submission.templateSnapshot.siteFields.find(isIndusIdField);
+    const idInput = idField && els.auditMeta.querySelector(`[data-meta="${idField.id}"]`);
+    const indusId = getSubmissionIndusId(submission).toUpperCase();
+    if (!/^(UG|ZM|NG)-\d{7}$/.test(indusId)) {
+      toast("Indus ID must use UG-, ZM-, or NG- followed by exactly 7 digits (for example, UG-1000023).");
+      idInput?.focus();
+      return false;
+    }
+    return true;
   }
 
   async function generateSubmissionPdf(submission) {
@@ -2556,13 +2576,28 @@
     }));
     const meta = submission.meta || {};
     const siteNameField = submission.templateSnapshot.siteFields.find((field) => getReusableFieldKey(field) === "site_name");
+    const stats = getStats(submission);
+    const totalCheckpoints = Math.max(0, Number(stats.total) || 0);
+    const pendingCheckpoints = Math.max(0, Math.min(totalCheckpoints, Number(stats.pending) || 0));
+    const completedCheckpoints = totalCheckpoints - pendingCheckpoints;
     return {
       submissionId: submission.id,
       checklistName: submission.templateSnapshot.name,
       indusId: getSubmissionIndusId(submission),
+      country: getMetaValue(meta, ["country", "country_circle", "country_circle_name"]),
+      siteId: getMetaValue(meta, ["site_id", "site_id_name", "opco_site_id", "opco_id"]),
       siteName: getMetaValue(meta, ["site_name", "work_location", "site_name_address", siteNameField?.id].filter(Boolean)),
+      buildPartner: getMetaValue(meta, ["build_partner", "tsp_name", "partner_name", "vendor_name"]),
+      qualityAgency: getMetaValue(meta, ["quality_agency", "quality_audit_agency"]),
       auditEngineer: getMetaValue(meta, ["audit_engineer", "auditor"]),
       submittedBy: getMetaValue(meta, ["audit_engineer", "auditor"]),
+      inspectionDate: getMetaValue(meta, ["audit_date", "date_of_audit", "date_of_inspection", "inspection_date"]),
+      inspectionStartTime: getMetaValue(meta, ["audit_start_time"]),
+      inspectionEndTime: getMetaValue(meta, ["audit_end_time"]),
+      totalCheckpoints,
+      completedCheckpoints,
+      pendingCheckpoints,
+      completionPercent: totalCheckpoints ? Math.round(completedCheckpoints * 10000 / totalCheckpoints) / 100 : 0,
       submittedAt: new Date().toISOString(),
       meta: deepClone(meta),
       templateSnapshot: deepClone(submission.templateSnapshot),
@@ -2955,6 +2990,21 @@
       ? normalizedSiteFields
       : standardizeSiteFields(normalizedSiteFields)
     ).filter((field) => !omittedFieldIds.has(field.id));
+    const indusIdField = normalized.siteFields.find(isIndusIdField);
+    if (!indusIdField) {
+      normalized.siteFields.unshift(deepClone(STANDARD_SITE_FIELDS[0]));
+    } else {
+      indusIdField.required = true;
+      indusIdField.label = "Indus ID";
+    }
+    let countryField = normalized.siteFields.find((field) => getReusableFieldKey(field) === "country");
+    if (!countryField) {
+      countryField = deepClone(STANDARD_SITE_FIELDS.find((field) => field.id === "country"));
+      const idFieldIndex = normalized.siteFields.findIndex(isIndusIdField);
+      normalized.siteFields.splice(idFieldIndex + 1, 0, countryField);
+    } else {
+      Object.assign(countryField, deepClone(STANDARD_SITE_FIELDS.find((field) => field.id === "country")));
+    }
     normalized.sections = (normalized.sections || []).map((section, sectionIndex) => ({
       id: section.id || slugify(section.title || `section-${sectionIndex + 1}`),
       title: section.title || `Section ${sectionIndex + 1}`,
