@@ -17,14 +17,40 @@ const AUDIT_TRACKER_HEADERS = [
   "Request ID", "Submitted At (EAT)", "Inspection Date", "Start Time", "End Time",
   "Inspection Engineer", "Quality Agency", "Build Partner", "Site Name", "Site ID",
   "Indus ID", "Country", "Checksheet Name", "Total Checkpoints", "Completed Checkpoints",
-  "Pending Checkpoints", "Completion %", "Email Recipients", "Drive Folder URL", "PDF Name", "PDF URL"
+  "Pending Checkpoints", "Completion %", "Email Recipients", "Drive Folder URL", "PDF Name", "PDF URL",
+  "Checklist Catalog JSON"
 ];
 
 const INDUS_TRACKER_HEADERS = [
   "Indus ID", "Country", "Site Name", "Build Partner", "Latest Inspection Date",
-  "Latest Submission (EAT)", "Checksheets Submitted", "Checksheets Incomplete",
-  "Overall Checkpoint Completion %", "Completed Checkpoints", "Pending Checkpoints",
-  "Total Checkpoints", "Submitted Checksheets", "Incomplete Checksheets", "Drive Folder URL"
+  "Latest Submission (EAT)", "Overall Checkpoint Completion %", "Completed Checkpoints",
+  "Pending Checkpoints", "Total Checkpoints", "Drive Folder URL"
+];
+
+const DEFAULT_CHECKLIST_CATALOG = [
+  "Civil Installation (C-2) Stage Audit Check Sheet",
+  "DG / OD Installation (C-3) Stage Audit Check Sheet",
+  "Boundary wall/Fencing C4 stage Acceptance Checksheet",
+  "Diesel Generator Acceptance Checksheet",
+  "Electrical and Earthing Acceptance Checksheet",
+  "Site Inventory Report",
+  "Li-ion Acceptance Checksheet",
+  "Roof Top Pole site Acceptance Checksheet",
+  "Site Electrification Acceptance Checksheet",
+  "SMPS Acceptance Check Sheet",
+  "Solar string and MPPT Acceptance Checksheet",
+  "SPS/ATS Acceptance Checksheet",
+  "T-1 Stage: Tower Installation Audit Report",
+  "RFAI Checklist",
+  "RFAI Document Checklist",
+  "RFAI Snags Checklist",
+  "Rebound Hammer Checklist",
+  "Curing Compliance Checklist",
+  "Site Kick Off Form Indus Infra Uganda Limited",
+  "Height Work Permit (For Group Working Only)",
+  "Electrical Work Permit",
+  "Excavation, Piling & Other Below Ground Level Work Permit",
+  "Airtel HOTO Checklist"
 ];
 
 function doGet() {
@@ -111,7 +137,12 @@ function submitReport(request) {
 }
 
 function initializeChecksheetStorage() {
-  return setupStorage_();
+  const result = setupStorage_();
+  const settings = getStorageSettings_();
+  const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
+  const trackers = ensureTrackerSheets_(spreadsheet);
+  rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
+  return result;
 }
 
 function setupStorage_() {
@@ -231,7 +262,8 @@ function upsertAuditTracker_(sheet, request, file, recipients, folderUrl) {
     safeCell_(detail.indusId || ""), safeCell_(recordValue_(detail, "country", ["country", "country_circle"])),
     safeCell_(detail.checklistName || ""), finiteNumber_(detail.totalCheckpoints), finiteNumber_(detail.completedCheckpoints),
     finiteNumber_(detail.pendingCheckpoints), finiteNumber_(detail.completionPercent), safeCell_(recipients.join(", ")),
-    safeCell_(folderUrl), safeCell_(file.getName()), safeCell_(file.getUrl())
+    safeCell_(folderUrl), safeCell_(file.getName()), safeCell_(file.getUrl()),
+    JSON.stringify(normalizeChecklistCatalog_(detail.availableChecklists))
   ];
   const savedRow = rowNumber || sheet.getLastRow() + 1;
   sheet.getRange(savedRow, 1, 1, row.length).setValues([row]);
@@ -242,17 +274,24 @@ function rebuildIndusIdTracker_(audit, tracker, rootFolderId) {
   const lastRow = audit.getLastRow();
   const records = lastRow > 1 ? audit.getRange(2, 1, lastRow - 1, AUDIT_TRACKER_HEADERS.length).getValues() : [];
   const byId = {};
+  const catalog = new Map();
+  DEFAULT_CHECKLIST_CATALOG.forEach((name) => addChecklistToCatalog_(catalog, name));
   records.forEach((row) => {
     const indusId = String(row[10] || "").trim().toUpperCase();
     const checklist = String(row[12] || "").trim();
+    normalizeChecklistCatalog_(row[AUDIT_TRACKER_HEADERS.length - 1]).forEach((name) => addChecklistToCatalog_(catalog, name));
+    addChecklistToCatalog_(catalog, checklist);
     if (!indusId || !checklist) return;
     if (!byId[indusId]) byId[indusId] = { latest: row, checklists: {} };
     const group = byId[indusId];
     if (dateValue_(row[1]) >= dateValue_(group.latest[1])) group.latest = row;
-    const key = checklist.toLowerCase();
+    const key = checklistKey_(checklist);
     if (!group.checklists[key] || dateValue_(row[1]) >= dateValue_(group.checklists[key][1])) group.checklists[key] = row;
   });
 
+  const checklistNames = Array.from(catalog.values());
+  const headers = [...INDUS_TRACKER_HEADERS, ...checklistNames];
+  setHeaders_(tracker, headers);
   const output = Object.keys(byId).sort().map((indusId) => {
     const group = byId[indusId];
     const latest = group.latest;
@@ -260,21 +299,38 @@ function rebuildIndusIdTracker_(audit, tracker, rootFolderId) {
     const total = checksheets.reduce((sum, row) => sum + finiteNumber_(row[13]), 0);
     const completed = checksheets.reduce((sum, row) => sum + finiteNumber_(row[14]), 0);
     const pending = Math.max(0, total - completed);
-    const incomplete = checksheets.filter((row) => finiteNumber_(row[15]) > 0 || finiteNumber_(row[16]) < 100);
     const folder = getIndusFolder_(rootFolderId, resolveTerritory_(indusId, latest[11]), indusId);
-    return [
+    const summary = [
       safeCell_(indusId), safeCell_(latest[11]), safeCell_(latest[8]), safeCell_(latest[7]),
-      safeCell_(latest[2]), latest[1], checksheets.length, incomplete.length,
-      total ? formatPercent_(completed * 100 / total) : "0.00%", completed, pending, total,
-      safeCell_(checksheets.map((row) => `${row[12]} (${formatPercent_(row[16])}%)`).join("; ")),
-      safeCell_(incomplete.map((row) => `${row[12]} (${formatPercent_(row[16])}% complete; ${finiteNumber_(row[15])} pending)`).join("; ")),
-      safeCell_(folder.getUrl())
+      safeCell_(latest[2]), latest[1], total ? formatPercent_(completed * 100 / total) : "0.00%",
+      completed, pending, total, safeCell_(folder.getUrl())
     ];
+    return summary.concat(checklistNames.map((name) => group.checklists[checklistKey_(name)] ? "Completed" : "Pending"));
   });
 
   const existingRows = tracker.getLastRow();
-  if (existingRows > 1) tracker.getRange(2, 1, existingRows - 1, INDUS_TRACKER_HEADERS.length).clearContent();
-  if (output.length) tracker.getRange(2, 1, output.length, INDUS_TRACKER_HEADERS.length).setValues(output);
+  const clearWidth = Math.max(tracker.getLastColumn(), headers.length);
+  if (existingRows > 1) tracker.getRange(2, 1, existingRows - 1, clearWidth).clearContent();
+  if (output.length) tracker.getRange(2, 1, output.length, headers.length).setValues(output);
+}
+
+function normalizeChecklistCatalog_(value) {
+  let entries = value;
+  if (typeof entries === "string") {
+    try { entries = JSON.parse(entries); } catch { entries = []; }
+  }
+  if (!Array.isArray(entries)) return [];
+  return entries.map((entry) => typeof entry === "string" ? entry : entry && entry.name).filter(Boolean).map((name) => String(name).trim());
+}
+
+function checklistKey_(name) {
+  return String(name || "").trim().toLocaleLowerCase();
+}
+
+function addChecklistToCatalog_(catalog, name) {
+  const label = String(name || "").trim();
+  const key = checklistKey_(label);
+  if (key && !catalog.has(key)) catalog.set(key, label);
 }
 
 function recordValue_(record, key, metaAliases) {

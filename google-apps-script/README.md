@@ -8,7 +8,7 @@ This backend stores each submitted report PDF and a structured JSON snapshot in 
 - Matching ID and Country pairs route Uganda to Rajendra Singh and QESH Uganda, Zambia to Rajiv Nair, and Nigeria to Shazad Husain. If the ID prefix and selected Country conflict, email goes only to the default Rajendra address.
 - Drive stores a report under `Civil Checksheet Submissions/<ID country or selected country>/<Indus ID>/`. When ID and Country conflict, the ID prefix determines the folder.
 - The spreadsheet contains `Submissions`, `Audit Tracker`, and `Indus ID Tracker` tabs. The tracker tabs are Google Sheets and can be downloaded from Sheets as Excel workbooks.
-- `Audit Tracker` records each report's inspection details, completion score, recipients, and Drive links. `Indus ID Tracker` groups the latest report per checksheet for each ID and lists submitted checksheets and submitted checksheets with incomplete checkpoints. It does not mark a never-submitted checksheet as pending because the app has no per-site expected-checklist plan.
+- `Audit Tracker` records each report's inspection details, completion score, recipients, Drive links, and the checklist catalog available in the app at submission time. `Indus ID Tracker` has one status column per embedded checklist and marks it `Completed` for an Indus ID after any user submits that checklist; all not-yet-submitted checklists show `Pending`. Overall checkpoint completion remains a separate score.
 
 ## Current deployment
 

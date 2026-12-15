@@ -71,6 +71,18 @@
     Zambia: "IIZL",
     Nigeria: "IINL"
   };
+  const GENERAL_META_ALIASES = {
+    site_id: ["site_id", "opco_site_id", "airtel_site_id"],
+    site_name: ["site_name", "work_location", "site_name_address", "location_of_work"],
+    country: ["country", "country_circle", "country_circle_name"],
+    tower_height: ["tower_height", "country_tower_height", "country-tower-height"],
+    site_type: ["site_type", "tower_type"],
+    build_partner: ["build_partner", "tsp_name", "partner_name", "vendor_name"],
+    quality_agency: ["quality_agency", "quality_audit_agency"],
+    site_supervisor_name: ["site_supervisor_name", "supervisor", "partner_supervisor"],
+    site_supervisor_contact: ["site_supervisor_contact", "site_supervisor_contact_number"]
+  };
+  const NON_REUSABLE_META_TERMS = /audit|inspection|permit|\bptw\b|engineer|\bauditor\b|signature|\bstatus\b|remarks?|comments?|verdict|punch.?list|summary|certification|date|time|serial|photo|evidence/i;
   const CHECKLIST_GROUPS = [
     { function: "New Build", team: "QA", workstream: "Casting", templateIds: ["tpl-c2-civil-stage-audit-r1"] },
     {
@@ -1169,19 +1181,6 @@
     els.auditMeta.querySelector(`[data-meta="${missing[0].id}"]`)?.focus();
     return false;
   }
-
-  const GENERAL_META_ALIASES = {
-    site_id: ["site_id", "opco_site_id", "airtel_site_id"],
-    site_name: ["site_name", "work_location", "site_name_address", "location_of_work"],
-    country: ["country", "country_circle", "country_circle_name"],
-    tower_height: ["tower_height", "country_tower_height", "country-tower-height"],
-    site_type: ["site_type", "tower_type"],
-    build_partner: ["build_partner", "tsp_name", "partner_name", "vendor_name"],
-    quality_agency: ["quality_agency", "quality_audit_agency"],
-    site_supervisor_name: ["site_supervisor_name", "supervisor", "partner_supervisor"],
-    site_supervisor_contact: ["site_supervisor_contact", "site_supervisor_contact_number"]
-  };
-  const NON_REUSABLE_META_TERMS = /audit|inspection|permit|\bptw\b|engineer|\bauditor\b|signature|\bstatus\b|remarks?|comments?|verdict|punch.?list|summary|certification|date|time|serial|photo|evidence/i;
 
   function isIndusIdField(field) {
     if (!field) return false;
@@ -2583,6 +2582,7 @@
     return {
       submissionId: submission.id,
       checklistName: submission.templateSnapshot.name,
+      availableChecklists: state.templates.map((template) => ({ id: template.id, name: template.name })),
       indusId: getSubmissionIndusId(submission),
       country: getMetaValue(meta, ["country", "country_circle", "country_circle_name"]),
       siteId: getMetaValue(meta, ["site_id", "site_id_name", "opco_site_id", "opco_id"]),
