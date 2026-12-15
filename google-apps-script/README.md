@@ -1,6 +1,6 @@
 # Google Apps Script backend
 
-This backend stores each submitted report PDF and a structured JSON snapshot in private Google Drive folders, updates a private Google Sheet, and emails the PDF using country and Indus ID routing. The Gmail account that owns and deploys the script is the sender.
+This backend stores each submitted report PDF in private Google Drive folders, updates a private Google Sheet with the structured submission details, and emails the PDF using country and Indus ID routing. It does not create a separate JSON file in Drive. The Gmail account that owns and deploys the script is the sender.
 
 ## Routing and storage
 
@@ -24,4 +24,8 @@ The service is deployed from `raj.man.anusha@gmail.com` as a web app that runs a
 6. Create a new web-app deployment version using the updated `Code.gs` and `Bridge.html`.
 7. Deploy the updated static app to GitHub Pages. A submission requires the field user to be signed in to a Google account.
 
-The endpoint accepts requests only from the configured GitHub Pages origin. Recipient addresses and routing rules are fixed in `Code.gs` and are not accepted from the browser. Reports up to 20 MB are attached to email; larger PDFs are stored in the private Drive folder tree and shared only with the selected recipients before a link is emailed. Unsubmitted drafts remain in the user's browser; submitted PDFs and JSON snapshots are stored centrally.
+## Email quota retries
+
+If the daily Gmail recipient quota is reached, the PDF remains saved and the submission is marked `Email queued`; the user can still download the PDF. Run `installQueuedEmailRetry` once from the Apps Script editor and authorize the Apps Script trigger permission. Queued emails are then retried automatically about once per day until sent. For an older queued submission that predates the Audit Tracker update, the original user must press Submit again once after the new deployment; the existing PDF is reused, and the tracker details needed for correct country routing are restored before retrying.
+
+The endpoint accepts requests only from the configured GitHub Pages origin. Recipient addresses and routing rules are fixed in `Code.gs` and are not accepted from the browser. Reports up to 20 MB are attached to email; larger PDFs are stored in the private Drive folder tree and shared only with the selected recipients before a link is emailed. Unsubmitted drafts remain in the user's browser; submitted PDFs and structured tracker rows are stored centrally. Older JSON files created by previous versions are not automatically deleted.

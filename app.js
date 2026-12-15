@@ -1842,6 +1842,7 @@
               )}</p>
               <div class="tag-row">
                 ${submission.submissionStatus === "Submitted" ? '<span class="tag">Submitted</span>' : '<span class="tag">Draft</span>'}
+                ${submission.emailPending ? '<span class="tag">Email queued</span>' : ""}
                 ${pdfReady ? '<span class="tag pdf-ready-tag">PDF ready</span>' : pdfPreparing ? '<span class="tag">Preparing PDF</span>' : ""}
                 ${submission.templateSnapshot?.photoComplianceDenominator
                   ? `<span class="tag">${stats.daysDocumented}/${stats.total} days</span><span class="tag">${stats.compliancePercent.toFixed(1)}% compliance</span>`
@@ -1910,6 +1911,9 @@
       copy.title = `${submission.title || "Audit"} Copy`;
       copy.createdAt = new Date().toISOString();
       copy.updatedAt = copy.createdAt;
+      copy.submissionStatus = "Draft";
+      delete copy.pendingSubmitId;
+      delete copy.emailPending;
       if (PTW_TEMPLATE_CONFIG[copy.templateId]) {
         copy.meta ||= {};
         copy.meta.ptw_serial = "";
@@ -2346,7 +2350,7 @@
     const isBusy = submission?.id === activeSubmissionSubmitId;
     const pdfReady = isSubmitted;
     els.submitReportBtn.disabled = !GOOGLE_APPS_SCRIPT_URL || isBusy;
-    els.submitReportLabel.textContent = isBusy ? "Please wait..." : isSubmitted ? "Submit update" : "Submit";
+    els.submitReportLabel.textContent = isBusy ? "Please wait..." : submission?.emailPending ? "Retry email" : isSubmitted ? "Submit update" : "Submit";
     els.exportPdfBtn.hidden = !pdfReady;
     els.exportPdfBtn.disabled = !pdfReady;
     if (!GOOGLE_APPS_SCRIPT_URL) {
@@ -2362,7 +2366,9 @@
       els.submitStatus.textContent = submissionFeedback;
       els.submitStatus.dataset.state = submissionFeedbackState;
     } else if (isSubmitted) {
-      els.submitStatus.textContent = `Submitted ${formatDateTime(submission.submittedAt)}. Email sent. Download PDF is ready.`;
+      els.submitStatus.textContent = submission.emailPending
+        ? "Report saved. Email is queued for automatic retry after the daily limit resets. Download PDF is ready."
+        : `Submitted ${formatDateTime(submission.submittedAt)}. Email sent. Download PDF is ready.`;
       els.submitStatus.dataset.state = "success";
     } else {
       els.submitStatus.textContent = "Draft saved on this device. Submit to email the PDF report.";
@@ -2406,13 +2412,18 @@
       });
       submission.submissionStatus = "Submitted";
       submission.submittedAt = new Date().toISOString();
-      delete submission.pendingSubmitId;
       submission.cloudFileName = filename;
       submission.cloudFileUrl = result?.fileUrl || "";
+      submission.emailPending = result?.emailSent === false || result?.emailQueued === true;
+      if (!submission.emailPending) delete submission.pendingSubmitId;
       saveState();
-      submissionFeedback = "Report submitted successfully. Email sent; your PDF is ready to download.";
+      submissionFeedback = submission.emailPending
+        ? result?.message || "Report saved. Email is queued for automatic retry; your PDF is ready to download."
+        : "Report submitted successfully. Email sent; your PDF is ready to download.";
       submissionFeedbackState = "success";
-      toast("Report submitted and emailed. Your PDF is ready.", 6000);
+      toast(submission.emailPending
+        ? "Report saved. Email queued for automatic retry; PDF is ready."
+        : "Report submitted and emailed. Your PDF is ready.", 6000);
     } catch (error) {
       const message = String(error?.message || "Submission failed.").replace(/\b[\w.%+-]+@[\w.-]+\.[A-Z]{2,}\b/gi, "configured recipient");
       submissionFeedback = `${message} Your draft is still saved on this device.`;

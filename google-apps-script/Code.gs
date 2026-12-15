@@ -13,6 +13,9 @@ const CONFIG = {
   appOrigins: ["https://rajmananusha-sudo.github.io"]
 };
 
+const EMAIL_QUEUE_HANDLER = "processQueuedEmails";
+const EMAIL_QUEUE_RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
+
 const AUDIT_TRACKER_HEADERS = [
   "Request ID", "Submitted At (EAT)", "Inspection Date", "Start Time", "End Time",
   "Inspection Engineer", "Quality Agency", "Build Partner", "Site Name", "Site ID",
@@ -78,19 +81,13 @@ function submitReport(request) {
 
     let rowNumber = findRequestRow_(register, request.requestId);
     let fileId = rowNumber ? String(register.getRange(rowNumber, 11).getValue() || "") : "";
-    let jsonFileId = rowNumber ? String(register.getRange(rowNumber, 12).getValue() || "") : "";
     let file = fileId ? DriveApp.getFileById(fileId) : null;
-    let dataFile = jsonFileId ? DriveApp.getFileById(jsonFileId) : null;
 
     if (!file) {
       const pdfBytes = Utilities.base64Decode(request.pdfBase64);
       const pdf = Utilities.newBlob(pdfBytes, "application/pdf", request.fileName);
       file = reportFolder.createFile(pdf);
       fileId = file.getId();
-      const recordName = request.fileName.replace(/\.pdf$/i, "") + "_data.json";
-      const recordBlob = Utilities.newBlob(JSON.stringify(detail), "application/json", recordName);
-      dataFile = reportFolder.createFile(recordBlob);
-      jsonFileId = dataFile.getId();
     }
 
     const fileUrl = file.getUrl();
@@ -116,24 +113,159 @@ function submitReport(request) {
     if (rowNumber && register.getRange(rowNumber, 10).getValue() === "Email sent") {
       upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl);
       rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
-      return { success: true, fileName: file.getName(), fileUrl, folderUrl, recipients };
+      return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients };
     }
 
     const mailOptions = { name: "Civil Checksheet Studio" };
     if (attachPdf) mailOptions.attachments = [file.getBlob().setName(request.fileName)];
-    writeRegisterRow_(register, request, file, dataFile, rowNumber, "Email queued");
+    writeRegisterRow_(register, request, file, rowNumber, "Email queued");
     if (!rowNumber) rowNumber = register.getLastRow();
-    MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
-    register.getRange(rowNumber, 10).setValue("Email sent");
-
     upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl);
     rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
-    return { success: true, fileName: file.getName(), fileUrl, folderUrl, recipients };
+
+    try {
+      if (MailApp.getRemainingDailyQuota() < recipients.length) {
+        throw new Error("Daily email recipient quota reached.");
+      }
+      MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
+      register.getRange(rowNumber, 10).setValue("Email sent");
+      return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients };
+    } catch (emailError) {
+      register.getRange(rowNumber, 10).setValue(`Email queued: ${String(emailError.message || emailError).slice(0, 140)}`);
+      let retryScheduled = false;
+      try {
+        scheduleQueuedEmailRetry_();
+        retryScheduled = true;
+      } catch (scheduleError) {
+        console.error(`Could not schedule email retry: ${scheduleError.message || scheduleError}`);
+      }
+      return {
+        success: true,
+        emailSent: false,
+        emailQueued: true,
+        retryScheduled,
+        message: retryScheduled
+          ? "PDF saved. Email is queued for automatic retry after the daily sending limit resets."
+          : "PDF saved. Email is queued; automatic retry setup needs owner authorization.",
+        fileName: file.getName(),
+        fileUrl,
+        folderUrl,
+        recipients
+      };
+    }
   } catch (error) {
     throw new Error(`Submission could not be completed: ${error.message || error}`);
   } finally {
     lock.releaseLock();
   }
+}
+
+function installQueuedEmailRetry() {
+  // Accessing triggers prompts for the approved script.scriptapp scope.
+  ScriptApp.getProjectTriggers();
+  const settings = getStorageSettings_();
+  const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
+  const register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
+  if (!hasQueuedEmails_(register)) return "No queued email reports need a retry trigger.";
+  scheduleQueuedEmailRetry_();
+  return "Automatic retry scheduled for queued email reports.";
+}
+
+function processQueuedEmails() {
+  ScriptApp.getProjectTriggers()
+    .filter((trigger) => trigger.getHandlerFunction() === EMAIL_QUEUE_HANDLER)
+    .forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    scheduleQueuedEmailRetry_();
+    return;
+  }
+
+  let register = null;
+  try {
+    const settings = getStorageSettings_();
+    const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
+    register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
+    const audit = spreadsheet.getSheetByName(CONFIG.auditTrackerName);
+    const lastRow = register.getLastRow();
+
+    for (let rowNumber = 2; rowNumber <= lastRow; rowNumber += 1) {
+      const row = register.getRange(rowNumber, 1, 1, 12).getValues()[0];
+      if (!/^Email queued\b/i.test(String(row[9] || ""))) continue;
+
+      const auditRowNumber = audit && findTrackerRow_(audit, String(row[0] || ""), 1);
+      if (!auditRowNumber) {
+        register.getRange(rowNumber, 10).setValue("Email needs retry from app");
+        continue;
+      }
+
+      const details = audit.getRange(auditRowNumber, 1, 1, AUDIT_TRACKER_HEADERS.length).getValues()[0];
+      const recipients = String(details[17] || "").split(",").map((email) => email.trim()).filter(Boolean);
+      if (!recipients.length) {
+        register.getRange(rowNumber, 10).setValue("Email failed: no recipients in tracker");
+        continue;
+      }
+      if (MailApp.getRemainingDailyQuota() < recipients.length) {
+        register.getRange(rowNumber, 10).setValue("Email queued: waiting for daily email quota");
+        scheduleQueuedEmailRetry_();
+        return;
+      }
+
+      const file = DriveApp.getFileById(String(row[10] || ""));
+      const attachPdf = file.getSize() <= 20 * 1024 * 1024;
+      if (!attachPdf) recipients.forEach((email) => file.addViewer(email));
+      const fileName = String(row[6] || file.getName());
+      const subject = `Checksheet submitted: ${fileName.replace(/\.pdf$/i, "")}`;
+      const body = [
+        "A checksheet was submitted from Civil Checksheet Studio.",
+        "",
+        `Indus ID: ${details[10] || row[2] || "-"}`,
+        `Country: ${details[11] || "-"}`,
+        `Site: ${details[8] || row[3] || "-"}`,
+        `Checksheet: ${details[12] || row[4] || "-"}`,
+        `Submitted by: ${details[5] || row[5] || "-"}`,
+        `Completion: ${formatPercent_(details[16])} (${details[14] || 0}/${details[13] || 0})`,
+        `Submitted: ${new Date().toLocaleString("en-GB", { timeZone: "Africa/Kampala" })}`,
+        attachPdf ? "The PDF report is attached." : `The PDF is stored in Drive: ${file.getUrl()}`
+      ].join("\n");
+      const mailOptions = { name: "Civil Checksheet Studio" };
+      if (attachPdf) mailOptions.attachments = [file.getBlob().setName(fileName)];
+
+      try {
+        MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
+        register.getRange(rowNumber, 10).setValue("Email sent");
+      } catch (emailError) {
+        register.getRange(rowNumber, 10).setValue(`Email queued: ${String(emailError.message || emailError).slice(0, 140)}`);
+        scheduleQueuedEmailRetry_();
+        return;
+      }
+    }
+
+    if (hasQueuedEmails_(register)) scheduleQueuedEmailRetry_();
+  } catch (error) {
+    if (register && hasQueuedEmails_(register)) scheduleQueuedEmailRetry_();
+    throw error;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function scheduleQueuedEmailRetry_() {
+  const alreadyScheduled = ScriptApp.getProjectTriggers()
+    .some((trigger) => trigger.getHandlerFunction() === EMAIL_QUEUE_HANDLER);
+  if (alreadyScheduled) return;
+  ScriptApp.newTrigger(EMAIL_QUEUE_HANDLER)
+    .timeBased()
+    .after(EMAIL_QUEUE_RETRY_DELAY_MS)
+    .create();
+}
+
+function hasQueuedEmails_(register) {
+  const lastRow = register.getLastRow();
+  if (lastRow < 2) return false;
+  return register.getRange(2, 10, lastRow - 1, 1).getValues()
+    .some(([status]) => /^Email queued\b/i.test(String(status || "")));
 }
 
 function initializeChecksheetStorage() {
@@ -364,12 +496,12 @@ function findTrackerRow_(sheet, requestId, column) {
   return match ? match.getRow() : 0;
 }
 
-function writeRegisterRow_(sheet, request, pdfFile, dataFile, rowNumber, emailStatus) {
+function writeRegisterRow_(sheet, request, pdfFile, rowNumber, emailStatus) {
   const record = request.record || {};
   const row = [
     request.requestId, new Date(), safeCell_(record.indusId || ""), safeCell_(record.siteName || ""),
     safeCell_(record.checklistName || ""), safeCell_(record.auditEngineer || ""), pdfFile.getName(), pdfFile.getUrl(),
-    dataFile ? dataFile.getUrl() : "", emailStatus, pdfFile.getId(), dataFile ? dataFile.getId() : ""
+    "", emailStatus, pdfFile.getId(), ""
   ];
   if (rowNumber) sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
   else sheet.appendRow(row);
