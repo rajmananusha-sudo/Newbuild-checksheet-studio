@@ -1087,6 +1087,8 @@ button svg,
 
   #print-root {
     display: block;
+    width: 700px;
+    max-width: 700px;
     color: #111827;
     font-family: Arial, sans-serif;
   }
@@ -1100,13 +1102,25 @@ button svg,
   .print-cover h1 {
     margin: 0 0 6px;
     font-size: 21px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .print-meta {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px 14px;
     font-size: 11px;
+  }
+
+  .print-meta > div,
+  .print-summary > div,
+  .print-section,
+  .print-photo-group,
+  .print-photo-row {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .print-meta-heading {
@@ -1121,8 +1135,10 @@ button svg,
 
   .print-personnel-table {
     width: 100%;
+    max-width: 100%;
     margin-top: 4px;
     border-collapse: collapse;
+    table-layout: fixed;
     font-size: 9px;
   }
 
@@ -1171,7 +1187,9 @@ button svg,
 
   .print-table {
     width: 100%;
+    max-width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     font-size: 10px;
   }
 
@@ -1181,6 +1199,8 @@ button svg,
     padding: 5px;
     vertical-align: top;
     white-space: pre-line;
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
 
   .print-table th {
@@ -1201,6 +1221,17 @@ button svg,
   .print-hoto-table td {
     overflow-wrap: anywhere;
   }
+
+  .print-checkpoint-table th:nth-child(1) { width: 7%; }
+  .print-checkpoint-table th:nth-child(2) { width: 43%; }
+  .print-checkpoint-table th:nth-child(3) { width: 13%; }
+  .print-checkpoint-table th:nth-child(4) { width: 37%; }
+
+  .print-recorded-table th:nth-child(1) { width: 6%; }
+  .print-recorded-table th:nth-child(2) { width: 36%; }
+  .print-recorded-table th:nth-child(3) { width: 12%; }
+  .print-recorded-table th:nth-child(4) { width: 16%; }
+  .print-recorded-table th:nth-child(5) { width: 30%; }
 
   .print-reading-table {
     table-layout: fixed;
@@ -1236,23 +1267,29 @@ button svg,
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     margin-top: 6px;
+    min-width: 0;
   }
 
   .print-photo-two-up {
+    display: block;
+  }
+
+  .print-photo-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+    margin-bottom: 8px;
+    page-break-inside: avoid;
+    break-inside: avoid-page;
   }
 
-  .print-photo-two-up > h2 {
-    grid-column: 1 / -1;
-  }
-
-  .print-photo-two-up .print-photo-group {
+  .print-photo-two-up .print-photo-row .print-photo-group {
     margin: 0;
     padding: 6px;
     border: 1px solid #cbd5e1;
+    min-width: 0;
     break-inside: avoid-page;
+    page-break-inside: avoid;
   }
 
   .print-photo-two-up .print-photos {
@@ -1270,7 +1307,10 @@ button svg,
   .print-photo {
     border: 1px solid #cbd5e1;
     break-inside: avoid-page;
+    page-break-inside: avoid;
     padding: 4px;
+    min-width: 0;
+    max-width: 100%;
   }
 
 .print-photo .photo-image-frame {

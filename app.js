@@ -10,6 +10,8 @@
   const PHOTO_PLACEHOLDER =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Crect width='640' height='480' fill='%23e2e8f0'/%3E%3Cpath d='M188 304l74-86 58 68 42-48 90 104H188z' fill='%2394a3b8'/%3E%3Ccircle cx='432' cy='162' r='34' fill='%23cbd5e1'/%3E%3C/svg%3E";
   const PHOTO_LIMIT = 4;
+  const PDF_CONTENT_WIDTH = 700;
+  const PDF_RENDERER_VERSION = "pdf-layout-v2";
   const PERSONNEL_ENTRY_LIMIT = 8;
   const AIRTEL_HOTO_TEMPLATE_ID = "tpl-airtel-hoto-checklist";
   const REBOUND_HAMMER_TEMPLATE_ID = "tpl-rebound-hammer-checklist";
@@ -2456,11 +2458,11 @@
     style.textContent = getPrintCssRules();
     const surface = document.createElement("div");
     surface.className = "pdf-export-surface";
-    surface.style.cssText = "position:fixed;inset:0 auto auto 0;width:794px;max-width:none;overflow:visible;z-index:1001;background:#fff;padding:0;";
+    surface.style.cssText = `position:fixed;inset:0 auto auto 0;width:${PDF_CONTENT_WIDTH}px;max-width:none;overflow:visible;z-index:1001;background:#fff;padding:0;`;
     surface.appendChild(style);
     const report = els.printRoot.cloneNode(true);
     report.style.setProperty("display", "block", "important");
-    report.style.setProperty("width", "794px", "important");
+    report.style.setProperty("width", `${PDF_CONTENT_WIDTH}px`, "important");
     report.style.setProperty("background", "#ffffff", "important");
     surface.appendChild(report);
     document.body.appendChild(surface);
@@ -2468,9 +2470,9 @@
       const worker = window.html2pdf().set({
         margin: 12,
         image: { type: "jpeg", quality: 0.84 },
-        html2canvas: { scale: 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 },
+        html2canvas: { scale: 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: PDF_CONTENT_WIDTH },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-        pagebreak: { mode: ["css", "legacy"], avoid: [".print-photo-group", ".print-photo"] }
+        pagebreak: { mode: ["css", "legacy"], avoid: [".print-photo-row", ".print-photo-group", ".print-photo"] }
       }).from(report);
       const blob = await worker.outputPdf("blob");
       if (!(blob instanceof Blob) || !blob.size) throw new Error("The generated PDF was empty. Please try again.");
@@ -2481,7 +2483,7 @@
   }
 
   async function getCachedSubmissionPdf(submission) {
-    if (!submission || submission.pdfCacheUpdatedAt !== submission.updatedAt) return null;
+    if (!submission || submission.pdfCacheUpdatedAt !== submission.updatedAt || submission.pdfRenderVersion !== PDF_RENDERER_VERSION) return null;
     const cached = await getStoredReportPdf(submission.id);
     return cached?.revision === submission.updatedAt && cached.blob instanceof Blob ? cached.blob : null;
   }
@@ -2514,6 +2516,7 @@
           throw new Error("The draft changed during PDF creation. Save the draft again to refresh its PDF.");
         }
         submission.pdfCacheUpdatedAt = revision;
+        submission.pdfRenderVersion = PDF_RENDERER_VERSION;
         submission.pdfCacheStatus = "Ready";
         if (submission.id !== activeSubmissionSubmitId) {
           submissionFeedback = "Draft saved. PDF is ready; submit to unlock download.";
@@ -3237,7 +3240,7 @@
           <section class="print-section">
             <h2>${escapeHtml(section.title)}</h2>
             ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
-            <table class="print-table ${template.hasRecordedValues ? "print-hoto-table" : ""}">
+            <table class="print-table ${template.hoto ? "print-hoto-table" : template.hasRecordedValues ? "print-recorded-table" : "print-checkpoint-table"}">
               <thead>
                 <tr><th>${template.hoto ? "S. No." : "ID"}</th><th>Checkpoint / Requirement</th><th>Status</th>${template.hasRecordedValues ? "<th>Recorded Value</th>" : ""}<th>Remarks / Actual Value</th></tr>
               </thead>
@@ -3290,11 +3293,17 @@
         )
       : [];
     const photoGroups = [...checkpointPhotoHtml, ...photoRequirementHtml];
+    const photoLayoutTwoUp = TEMPLATE_PHOTO_LIMITS[template.id] === 1;
+    const photoGroupsHtml = photoLayoutTwoUp
+      ? Array.from({ length: Math.ceil(photoGroups.length / 2) }, (_, index) =>
+          `<div class="print-photo-row">${photoGroups.slice(index * 2, index * 2 + 2).join("")}</div>`
+        ).join("")
+      : photoGroups.join("");
     const photoSection = photoGroups.length
       ? `
-        <section class="print-section print-photo-documentation ${TEMPLATE_PHOTO_LIMITS[template.id] === 1 ? "print-photo-two-up" : ""}">
+        <section class="print-section print-photo-documentation ${photoLayoutTwoUp ? "print-photo-two-up" : ""}">
           <h2>Photographic Documentation</h2>
-          ${photoGroups.join("")}
+          ${photoGroupsHtml}
         </section>
       `
       : "";
