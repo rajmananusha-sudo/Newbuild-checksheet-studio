@@ -2367,7 +2367,7 @@
       els.submitStatus.dataset.state = submissionFeedbackState;
     } else if (isSubmitted) {
       els.submitStatus.textContent = submission.emailPending
-        ? "Report saved. Email is queued for automatic retry after the daily limit resets. Download PDF is ready."
+        ? "Report saved. Email is queued for automatic retry. Download PDF is ready."
         : `Submitted ${formatDateTime(submission.submittedAt)}. Email sent. Download PDF is ready.`;
       els.submitStatus.dataset.state = "success";
     } else {
@@ -2417,9 +2417,10 @@
       submission.emailPending = result?.emailSent === false || result?.emailQueued === true;
       if (!submission.emailPending) delete submission.pendingSubmitId;
       saveState();
+      const storageNote = result?.storageMessage ? ` ${result.storageMessage}` : "";
       submissionFeedback = submission.emailPending
-        ? result?.message || "Report saved. Email is queued for automatic retry; your PDF is ready to download."
-        : "Report submitted successfully. Email sent; your PDF is ready to download.";
+        ? `${result?.message || "Report saved. Email is queued for automatic retry; your PDF is ready to download."}${storageNote}`
+        : `Report submitted successfully. Email sent; your PDF is ready to download.${storageNote}`;
       submissionFeedbackState = "success";
       toast(submission.emailPending
         ? "Report saved. Email queued for automatic retry; PDF is ready."

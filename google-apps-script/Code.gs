@@ -15,13 +15,16 @@ const CONFIG = {
 
 const EMAIL_QUEUE_HANDLER = "processQueuedEmails";
 const EMAIL_QUEUE_RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
+const EMAIL_RETRY_BASE_DELAY_MS = 60 * 60 * 1000;
+const EMAIL_QUEUE_NEXT_AT_PROPERTY = "EMAIL_QUEUE_NEXT_AT";
+const EMAIL_REGISTER_HEADERS = ["Email Attempts", "Last Email Error", "Last Email Attempt (EAT)"];
 
 const AUDIT_TRACKER_HEADERS = [
   "Request ID", "Submitted At (EAT)", "Inspection Date", "Start Time", "End Time",
   "Inspection Engineer", "Quality Agency", "Build Partner", "Site Name", "Site ID",
   "Indus ID", "Country", "Checksheet Name", "Total Checkpoints", "Completed Checkpoints",
   "Pending Checkpoints", "Completion %", "Email Recipients", "Drive Folder URL", "PDF Name", "PDF URL",
-  "Checklist Catalog JSON"
+  "Checklist Catalog JSON", "Information Fields", "Photo Count", "PTW Number", "Storage Status"
 ];
 
 const INDUS_TRACKER_HEADERS = [
@@ -71,6 +74,7 @@ function submitReport(request) {
     const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
     spreadsheet.setSpreadsheetTimeZone("Africa/Kampala");
     const register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
+    ensureEmailRegisterHeaders_(register);
     const trackers = ensureTrackerSheets_(spreadsheet);
     const detail = request.record || {};
     const indusId = String(detail.indusId || "").trim().toUpperCase();
@@ -80,15 +84,9 @@ function submitReport(request) {
     const reportFolder = getIndusFolder_(settings.folderId, territory, indusId);
 
     let rowNumber = findRequestRow_(register, request.requestId);
-    let fileId = rowNumber ? String(register.getRange(rowNumber, 11).getValue() || "") : "";
-    let file = fileId ? DriveApp.getFileById(fileId) : null;
-
-    if (!file) {
-      const pdfBytes = Utilities.base64Decode(request.pdfBase64);
-      const pdf = Utilities.newBlob(pdfBytes, "application/pdf", request.fileName);
-      file = reportFolder.createFile(pdf);
-      fileId = file.getId();
-    }
+    const storage = storeReportPdf_(request, detail, reportFolder, trackers.audit, register);
+    const file = storage.file;
+    const fileId = file.getId();
 
     const fileUrl = file.getUrl();
     const folderUrl = reportFolder.getUrl();
@@ -96,7 +94,7 @@ function submitReport(request) {
     const attachPdf = sizeMb <= 20;
     if (!attachPdf) recipients.forEach((email) => file.addViewer(email));
 
-    const subject = `Checksheet submitted: ${request.fileName.replace(/\.pdf$/i, "")}`;
+    const subject = `Checksheet submitted: ${file.getName().replace(/\.pdf$/i, "")}`;
     const body = [
       "A checksheet was submitted from Civil Checksheet Studio.",
       "",
@@ -111,30 +109,32 @@ function submitReport(request) {
     ].join("\n");
 
     if (rowNumber && register.getRange(rowNumber, 10).getValue() === "Email sent") {
-      upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl);
+      if (!storage.preserveTracker) upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
       rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
-      return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients };
+      return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients, storageAction: storage.action, storageMessage: storageMessage_(storage.action) };
     }
 
     const mailOptions = { name: "Civil Checksheet Studio" };
-    if (attachPdf) mailOptions.attachments = [file.getBlob().setName(request.fileName)];
+    if (attachPdf) mailOptions.attachments = [file.getBlob().setName(file.getName())];
     writeRegisterRow_(register, request, file, rowNumber, "Email queued");
     if (!rowNumber) rowNumber = register.getLastRow();
-    upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl);
+    if (!storage.preserveTracker) upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
     rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
 
+    beginEmailAttempt_(register, rowNumber);
     try {
       if (MailApp.getRemainingDailyQuota() < recipients.length) {
         throw new Error("Daily email recipient quota reached.");
       }
       MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
-      register.getRange(rowNumber, 10).setValue("Email sent");
-      return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients };
+      markEmailSent_(register, rowNumber);
+      return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients, storageAction: storage.action, storageMessage: storageMessage_(storage.action) };
     } catch (emailError) {
-      register.getRange(rowNumber, 10).setValue(`Email queued: ${String(emailError.message || emailError).slice(0, 140)}`);
+      const errorMessage = String(emailError.message || emailError).slice(0, 300);
+      markEmailQueued_(register, rowNumber, errorMessage);
       let retryScheduled = false;
       try {
-        scheduleQueuedEmailRetry_();
+        scheduleQueuedEmailRetry_(emailRetryDelayMs_(errorMessage, getEmailAttemptCount_(register, rowNumber)));
         retryScheduled = true;
       } catch (scheduleError) {
         console.error(`Could not schedule email retry: ${scheduleError.message || scheduleError}`);
@@ -145,12 +145,14 @@ function submitReport(request) {
         emailQueued: true,
         retryScheduled,
         message: retryScheduled
-          ? "PDF saved. Email is queued for automatic retry after the daily sending limit resets."
+          ? "PDF saved. Email is queued for automatic retry."
           : "PDF saved. Email is queued; automatic retry setup needs owner authorization.",
         fileName: file.getName(),
         fileUrl,
         folderUrl,
-        recipients
+        recipients,
+        storageAction: storage.action,
+        storageMessage: storageMessage_(storage.action)
       };
     }
   } catch (error) {
@@ -160,104 +162,340 @@ function submitReport(request) {
   }
 }
 
+function ensureEmailRegisterHeaders_(sheet) {
+  const firstColumn = 13;
+  const neededColumns = firstColumn + EMAIL_REGISTER_HEADERS.length - 1;
+  const currentColumns = sheet.getMaxColumns();
+  if (currentColumns < neededColumns) sheet.insertColumnsAfter(currentColumns, neededColumns - currentColumns);
+  const current = sheet.getRange(1, firstColumn, 1, EMAIL_REGISTER_HEADERS.length).getValues()[0];
+  if (current.join("\u001f") !== EMAIL_REGISTER_HEADERS.join("\u001f")) {
+    sheet.getRange(1, firstColumn, 1, EMAIL_REGISTER_HEADERS.length).setValues([EMAIL_REGISTER_HEADERS]);
+  }
+}
+
+function storeReportPdf_(request, detail, reportFolder, audit, register) {
+  const ptwNumber = normalizePtwNumber_(getPtwNumber_(detail));
+  const isPtw = isPtwChecklistName_(detail.checklistName);
+  if (isPtw && !ptwNumber) throw new Error("PTW Number is required before storing a Permit to Work checksheet.");
+
+  const metrics = reportInformationMetrics_(detail);
+  const prior = findComparableReports_(audit, register, detail, request.requestId, ptwNumber, isPtw);
+  let destinationFolder = reportFolder;
+  let storageStatus = "Active";
+  let storageAction = "created-active";
+  let entriesToArchive = [];
+
+  if (isPtw && prior.length) {
+    entriesToArchive = prior;
+    storageAction = "replaced-same-ptw-number";
+  } else if (isPtw) {
+    storageAction = "kept-separate-ptw-number";
+  } else if (prior.length) {
+    const strongest = prior.reduce((best, entry) => compareInformationEntries_(entry, best) > 0 ? entry : best);
+    if (isMoreInformativeThanEntry_(metrics, strongest)) {
+      entriesToArchive = prior;
+      storageAction = "replaced-with-more-information";
+    } else if (prior.some((entry) => String(entry.row[0] || "") === request.requestId)) {
+      if (!strongest.file || strongest.file.isTrashed()) throw new Error("The active PDF for this submission is missing from Drive.");
+      return { file: strongest.file, status: "Active", action: "kept-active-more-informative", preserveTracker: true };
+    } else {
+      destinationFolder = getOrCreateFolder_(reportFolder, "Archive");
+      storageStatus = "Archived";
+      storageAction = "kept-active-more-informative";
+    }
+  }
+
+  const fileName = ptwNumber ? ptwStorageFileName_(request.fileName, ptwNumber) : request.fileName;
+  const pdfBytes = Utilities.base64Decode(request.pdfBase64);
+  const file = destinationFolder.createFile(Utilities.newBlob(pdfBytes, "application/pdf", fileName));
+  if (entriesToArchive.length) {
+    try {
+      archiveReportEntries_(entriesToArchive, audit, reportFolder);
+    } catch (error) {
+      console.error(`New PDF saved, but an older copy could not be archived: ${error.message || error}`);
+      storageAction = "created-active-archive-warning";
+    }
+  }
+  return { file, status: storageStatus, action: storageAction };
+}
+
+function findComparableReports_(audit, register, detail, requestId, ptwNumber, isPtw) {
+  const lastRow = audit.getLastRow();
+  if (lastRow < 2) return [];
+  const rows = audit.getRange(2, 1, lastRow - 1, AUDIT_TRACKER_HEADERS.length).getValues();
+  const indusId = String(detail.indusId || "").trim().toUpperCase();
+  const checklist = checklistKey_(detail.checklistName);
+  const ptwIndex = AUDIT_TRACKER_HEADERS.indexOf("PTW Number");
+  const storageIndex = AUDIT_TRACKER_HEADERS.indexOf("Storage Status");
+  return rows.map((row, index) => ({ row, rowNumber: index + 2 }))
+    .filter(({ row }) => {
+      if (String(row[10] || "").trim().toUpperCase() !== indusId) return false;
+      if (String(row[storageIndex] || "").toLowerCase() === "archived") return false;
+      if (isPtw) return normalizePtwNumber_(row[ptwIndex]) === ptwNumber;
+      if (normalizePtwNumber_(row[ptwIndex]) || isPtwChecklistName_(row[12])) return false;
+      return checklistKey_(row[12]) === checklist;
+    })
+    .map((entry) => {
+      const fileId = getStoredPdfId_(register, entry.row, entry.rowNumber);
+      let file = null;
+      if (fileId) {
+        try { file = DriveApp.getFileById(fileId); } catch (error) { console.warn("Stored report file could not be opened: " + error.message); }
+      }
+      return { ...entry, file };
+    });
+}
+
+function getStoredPdfId_(register, auditRow, auditRowNumber) {
+  const registerRow = findRequestRow_(register, String(auditRow[0] || ""));
+  if (registerRow) {
+    const id = String(register.getRange(registerRow, 11).getValue() || "");
+    if (id) return id;
+  }
+  const url = String(auditRow[20] || "");
+  const match = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return match ? match[1] : "";
+}
+
+function archiveReportEntries_(entries, audit, reportFolder) {
+  const archiveFolder = getOrCreateFolder_(reportFolder, "Archive");
+  const storageColumn = AUDIT_TRACKER_HEADERS.indexOf("Storage Status") + 1;
+  entries.forEach((entry) => {
+    if (!entry.file) throw new Error("A prior PDF could not be found; no report was replaced.");
+    if (!entry.file.isTrashed()) entry.file.moveTo(archiveFolder);
+    audit.getRange(entry.rowNumber, storageColumn).setValue("Archived");
+  });
+}
+
+function reportInformationMetrics_(detail) {
+  let informationFields = 0;
+  let photoCount = 0;
+  const visit = (value, key) => {
+    if (value == null) return;
+    if (key === "photos" && Array.isArray(value)) {
+      photoCount += value.length;
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach((entry) => visit(entry, ""));
+      return;
+    }
+    if (typeof value === "object") {
+      Object.keys(value).forEach((childKey) => visit(value[childKey], childKey));
+      return;
+    }
+    const text = String(value).trim();
+    if (!text || /^(pending|select|choose)$/i.test(text)) return;
+    if (key === "status" || ["remarks", "value", "description", "reading", "actual", "answer"].some((name) => key.toLowerCase().includes(name))) {
+      informationFields += 1;
+    }
+  };
+  visit(detail.itemResponses || {}, "itemResponses");
+  visit(detail.photoEvidence || {}, "photoEvidence");
+  return {
+    completed: finiteNumber_(detail.completedCheckpoints),
+    informationFields,
+    photoCount
+  };
+}
+
+function compareInformationEntries_(left, right) {
+  const fieldsColumn = AUDIT_TRACKER_HEADERS.indexOf("Information Fields");
+  const photosColumn = AUDIT_TRACKER_HEADERS.indexOf("Photo Count");
+  const leftKnown = left.row[fieldsColumn] !== "" || left.row[photosColumn] !== "";
+  const rightKnown = right.row[fieldsColumn] !== "" || right.row[photosColumn] !== "";
+  if (leftKnown !== rightKnown) return leftKnown ? 1 : -1;
+  const leftScore = [finiteNumber_(left.row[14]), finiteNumber_(left.row[fieldsColumn]), finiteNumber_(left.row[photosColumn])];
+  const rightScore = [finiteNumber_(right.row[14]), finiteNumber_(right.row[fieldsColumn]), finiteNumber_(right.row[photosColumn])];
+  for (let index = 0; index < leftScore.length; index += 1) {
+    if (leftScore[index] !== rightScore[index]) return leftScore[index] > rightScore[index] ? 1 : -1;
+  }
+  return 0;
+}
+
+function isMoreInformativeThanEntry_(metrics, entry) {
+  const fieldsColumn = AUDIT_TRACKER_HEADERS.indexOf("Information Fields");
+  const photosColumn = AUDIT_TRACKER_HEADERS.indexOf("Photo Count");
+  const oldFieldsKnown = entry.row[fieldsColumn] !== "" || entry.row[photosColumn] !== "";
+  const oldScore = [finiteNumber_(entry.row[14]), finiteNumber_(entry.row[fieldsColumn]), finiteNumber_(entry.row[photosColumn])];
+  const newScore = [metrics.completed, metrics.informationFields, metrics.photoCount];
+  if (!oldFieldsKnown) return newScore[0] > oldScore[0];
+  for (let index = 0; index < newScore.length; index += 1) {
+    if (newScore[index] !== oldScore[index]) return newScore[index] > oldScore[index];
+  }
+  return false;
+}
+
+function getPtwNumber_(detail) {
+  const meta = detail && detail.meta || {};
+  return detail && (detail.ptwNumber || detail.permitNumber) || meta.ptw_number || "";
+}
+
+function normalizePtwNumber_(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+function isPtwChecklistName_(name) {
+  return /\bpermit\b/i.test(String(name || ""));
+}
+
+function ptwStorageFileName_(fileName, ptwNumber) {
+  const suffix = normalizePtwNumber_(ptwNumber).replace(/[^A-Z0-9.-]+/g, "_").replace(/_+/g, "_").slice(0, 80);
+  const base = String(fileName || "Checksheet.pdf").replace(/\.pdf$/i, "").slice(0, 190);
+  return base + "_PTW_" + suffix + ".pdf";
+}
+
+function storageMessage_(action) {
+  return ({
+    "created-active": "Saved as the active Drive copy.",
+    "existing": "Reused the existing Drive PDF for this submission.",
+    "replaced-with-more-information": "The more-complete report is now active; the older PDF was moved to Archive.",
+    "created-active-archive-warning": "The new PDF is saved in Drive; an older copy could not be moved to Archive.",
+    "kept-active-more-informative": "The active Drive PDF has more recorded information; this submission was saved in Archive.",
+    "replaced-same-ptw-number": "The matching PTW Number was updated; the older PDF was moved to Archive.",
+    "kept-separate-ptw-number": "Saved as a separate PTW PDF because its PTW Number differs."
+  })[action] || "Saved the report in Drive.";
+}
+
 function installQueuedEmailRetry() {
   // Accessing triggers prompts for the approved script.scriptapp scope.
   ScriptApp.getProjectTriggers();
   const settings = getStorageSettings_();
   const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
   const register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
+  ensureEmailRegisterHeaders_(register);
   if (!hasQueuedEmails_(register)) return "No queued email reports need a retry trigger.";
-  scheduleQueuedEmailRetry_();
+  scheduleQueuedEmailRetry_(60 * 1000);
   return "Automatic retry scheduled for queued email reports.";
 }
 
 function processQueuedEmails() {
-  ScriptApp.getProjectTriggers()
-    .filter((trigger) => trigger.getHandlerFunction() === EMAIL_QUEUE_HANDLER)
-    .forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+  clearQueuedEmailRetry_();
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) {
-    scheduleQueuedEmailRetry_();
+    scheduleQueuedEmailRetry_(60 * 60 * 1000);
     return;
   }
 
   let register = null;
+  let nextRetryDelay = null;
   try {
     const settings = getStorageSettings_();
     const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
     register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
+    ensureEmailRegisterHeaders_(register);
     const audit = spreadsheet.getSheetByName(CONFIG.auditTrackerName);
     const lastRow = register.getLastRow();
 
     for (let rowNumber = 2; rowNumber <= lastRow; rowNumber += 1) {
       const row = register.getRange(rowNumber, 1, 1, 12).getValues()[0];
-      if (!/^Email queued\b/i.test(String(row[9] || ""))) continue;
-
-      const auditRowNumber = audit && findTrackerRow_(audit, String(row[0] || ""), 1);
-      if (!auditRowNumber) {
-        register.getRange(rowNumber, 10).setValue("Email needs retry from app");
-        continue;
-      }
-
-      const details = audit.getRange(auditRowNumber, 1, 1, AUDIT_TRACKER_HEADERS.length).getValues()[0];
-      const recipients = String(details[17] || "").split(",").map((email) => email.trim()).filter(Boolean);
-      if (!recipients.length) {
-        register.getRange(rowNumber, 10).setValue("Email failed: no recipients in tracker");
-        continue;
-      }
-      if (MailApp.getRemainingDailyQuota() < recipients.length) {
-        register.getRange(rowNumber, 10).setValue("Email queued: waiting for daily email quota");
-        scheduleQueuedEmailRetry_();
-        return;
-      }
-
-      const file = DriveApp.getFileById(String(row[10] || ""));
-      const attachPdf = file.getSize() <= 20 * 1024 * 1024;
-      if (!attachPdf) recipients.forEach((email) => file.addViewer(email));
-      const fileName = String(row[6] || file.getName());
-      const subject = `Checksheet submitted: ${fileName.replace(/\.pdf$/i, "")}`;
-      const body = [
-        "A checksheet was submitted from Civil Checksheet Studio.",
-        "",
-        `Indus ID: ${details[10] || row[2] || "-"}`,
-        `Country: ${details[11] || "-"}`,
-        `Site: ${details[8] || row[3] || "-"}`,
-        `Checksheet: ${details[12] || row[4] || "-"}`,
-        `Submitted by: ${details[5] || row[5] || "-"}`,
-        `Completion: ${formatPercent_(details[16])} (${details[14] || 0}/${details[13] || 0})`,
-        `Submitted: ${new Date().toLocaleString("en-GB", { timeZone: "Africa/Kampala" })}`,
-        attachPdf ? "The PDF report is attached." : `The PDF is stored in Drive: ${file.getUrl()}`
-      ].join("\n");
-      const mailOptions = { name: "Civil Checksheet Studio" };
-      if (attachPdf) mailOptions.attachments = [file.getBlob().setName(fileName)];
-
+      if (!isEmailPendingStatus_(row[9])) continue;
       try {
+        const auditRowNumber = audit && findTrackerRow_(audit, String(row[0] || ""), 1);
+        const details = auditRowNumber
+          ? audit.getRange(auditRowNumber, 1, 1, AUDIT_TRACKER_HEADERS.length).getValues()[0]
+          : [];
+        const country = details[11] || countryFromIndusId_(row[2]);
+        const recipients = String(details[17] || "").split(",").map((email) => email.trim()).filter(Boolean);
+        if (!recipients.length) recipients.push(...resolveRecipients_(row[2], country));
+        const file = DriveApp.getFileById(String(row[10] || ""));
+        const fileName = String(row[6] || file.getName());
+        const attachPdf = file.getSize() <= 20 * 1024 * 1024;
+        if (!attachPdf) recipients.forEach((email) => file.addViewer(email));
+        const subject = `Checksheet submitted: ${fileName.replace(/\.pdf$/i, "")}`;
+        const body = [
+          "A checksheet was submitted from Civil Checksheet Studio.",
+          "",
+          `Indus ID: ${details[10] || row[2] || "-"}`,
+          `Country: ${country || "-"}`,
+          `Site: ${details[8] || row[3] || "-"}`,
+          `Checksheet: ${details[12] || row[4] || "-"}`,
+          `Submitted by: ${details[5] || row[5] || "-"}`,
+          `Completion: ${formatPercent_(details[16])} (${details[14] || 0}/${details[13] || 0})`,
+          `Submitted: ${new Date().toLocaleString("en-GB", { timeZone: "Africa/Kampala" })}`,
+          attachPdf ? "The PDF report is attached." : `The PDF is stored in Drive: ${file.getUrl()}`
+        ].join("\n");
+        const mailOptions = { name: "Civil Checksheet Studio" };
+        if (attachPdf) mailOptions.attachments = [file.getBlob().setName(fileName)];
+
+        beginEmailAttempt_(register, rowNumber);
+        if (MailApp.getRemainingDailyQuota() < recipients.length) {
+          throw new Error("Daily email recipient quota reached.");
+        }
         MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
-        register.getRange(rowNumber, 10).setValue("Email sent");
+        markEmailSent_(register, rowNumber);
       } catch (emailError) {
-        register.getRange(rowNumber, 10).setValue(`Email queued: ${String(emailError.message || emailError).slice(0, 140)}`);
-        scheduleQueuedEmailRetry_();
-        return;
+        const errorMessage = String(emailError.message || emailError).slice(0, 300);
+        markEmailQueued_(register, rowNumber, errorMessage);
+        const delay = emailRetryDelayMs_(errorMessage, getEmailAttemptCount_(register, rowNumber));
+        nextRetryDelay = nextRetryDelay == null ? delay : Math.min(nextRetryDelay, delay);
       }
     }
 
-    if (hasQueuedEmails_(register)) scheduleQueuedEmailRetry_();
+    if (hasQueuedEmails_(register)) scheduleQueuedEmailRetry_(nextRetryDelay || EMAIL_QUEUE_RETRY_DELAY_MS);
   } catch (error) {
-    if (register && hasQueuedEmails_(register)) scheduleQueuedEmailRetry_();
+    if (register && hasQueuedEmails_(register)) scheduleQueuedEmailRetry_(nextRetryDelay || 60 * 60 * 1000);
     throw error;
   } finally {
     lock.releaseLock();
   }
 }
 
-function scheduleQueuedEmailRetry_() {
-  const alreadyScheduled = ScriptApp.getProjectTriggers()
-    .some((trigger) => trigger.getHandlerFunction() === EMAIL_QUEUE_HANDLER);
-  if (alreadyScheduled) return;
+function isEmailPendingStatus_(value) {
+  return /^Email (queued|sending|needs retry|failed)\b/i.test(String(value || ""));
+}
+
+function beginEmailAttempt_(register, rowNumber) {
+  const attemptColumn = 13;
+  const lastAttemptColumn = 15;
+  const attempts = getEmailAttemptCount_(register, rowNumber) + 1;
+  register.getRange(rowNumber, 10).setValue("Email sending");
+  register.getRange(rowNumber, attemptColumn).setValue(attempts);
+  register.getRange(rowNumber, lastAttemptColumn).setValue(new Date());
+  return attempts;
+}
+
+function markEmailSent_(register, rowNumber) {
+  register.getRange(rowNumber, 10).setValue("Email sent");
+  register.getRange(rowNumber, 14).clearContent();
+  register.getRange(rowNumber, 15).setValue(new Date());
+}
+
+function markEmailQueued_(register, rowNumber, errorMessage) {
+  register.getRange(rowNumber, 10).setValue(`Email queued: ${String(errorMessage || "Retry pending").slice(0, 220)}`);
+  register.getRange(rowNumber, 14).setValue(String(errorMessage || "Retry pending").slice(0, 500));
+}
+
+function getEmailAttemptCount_(register, rowNumber) {
+  return finiteNumber_(register.getRange(rowNumber, 13).getValue());
+}
+
+function emailRetryDelayMs_(errorMessage, attempts) {
+  if (/quota|too many|daily limit|recipient limit|service invoked too many times/i.test(String(errorMessage || ""))) {
+    return EMAIL_QUEUE_RETRY_DELAY_MS;
+  }
+  return Math.min(EMAIL_QUEUE_RETRY_DELAY_MS, EMAIL_RETRY_BASE_DELAY_MS * Math.pow(2, Math.min(5, Math.max(0, attempts - 1))));
+}
+
+function clearQueuedEmailRetry_() {
+  ScriptApp.getProjectTriggers()
+    .filter((trigger) => trigger.getHandlerFunction() === EMAIL_QUEUE_HANDLER)
+    .forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+  PropertiesService.getScriptProperties().deleteProperty(EMAIL_QUEUE_NEXT_AT_PROPERTY);
+}
+
+function scheduleQueuedEmailRetry_(delayMs) {
+  const properties = PropertiesService.getScriptProperties();
+  const requestedAt = Date.now() + Math.max(60 * 1000, Number(delayMs) || 60 * 1000);
+  const scheduledAt = Number(properties.getProperty(EMAIL_QUEUE_NEXT_AT_PROPERTY) || 0);
+  const existing = ScriptApp.getProjectTriggers()
+    .filter((trigger) => trigger.getHandlerFunction() === EMAIL_QUEUE_HANDLER);
+  if (scheduledAt && scheduledAt <= requestedAt && existing.length) return;
+  existing.forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+  properties.setProperty(EMAIL_QUEUE_NEXT_AT_PROPERTY, String(requestedAt));
   ScriptApp.newTrigger(EMAIL_QUEUE_HANDLER)
     .timeBased()
-    .after(EMAIL_QUEUE_RETRY_DELAY_MS)
+    .after(Math.max(60 * 1000, requestedAt - Date.now()))
     .create();
 }
 
@@ -265,7 +503,7 @@ function hasQueuedEmails_(register) {
   const lastRow = register.getLastRow();
   if (lastRow < 2) return false;
   return register.getRange(2, 10, lastRow - 1, 1).getValues()
-    .some(([status]) => /^Email queued\b/i.test(String(status || "")));
+    .some(([status]) => isEmailPendingStatus_(status));
 }
 
 function initializeChecksheetStorage() {
@@ -379,8 +617,9 @@ function setHeaders_(sheet, headers) {
   sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
 }
 
-function upsertAuditTracker_(sheet, request, file, recipients, folderUrl) {
+function upsertAuditTracker_(sheet, request, file, recipients, folderUrl, storageStatus) {
   const detail = request.record || {};
+  const metrics = reportInformationMetrics_(detail);
   const rowNumber = findTrackerRow_(sheet, request.requestId, 1);
   const row = [
     safeCell_(request.requestId), new Date(), safeCell_(recordValue_(detail, "inspectionDate", ["inspectionDate", "audit_date", "date_of_audit", "date_of_inspection", "inspection_date"])),
@@ -395,7 +634,8 @@ function upsertAuditTracker_(sheet, request, file, recipients, folderUrl) {
     safeCell_(detail.checklistName || ""), finiteNumber_(detail.totalCheckpoints), finiteNumber_(detail.completedCheckpoints),
     finiteNumber_(detail.pendingCheckpoints), finiteNumber_(detail.completionPercent), safeCell_(recipients.join(", ")),
     safeCell_(folderUrl), safeCell_(file.getName()), safeCell_(file.getUrl()),
-    JSON.stringify(normalizeChecklistCatalog_(detail.availableChecklists))
+    JSON.stringify(normalizeChecklistCatalog_(detail.availableChecklists)), metrics.informationFields,
+    metrics.photoCount, safeCell_(normalizePtwNumber_(getPtwNumber_(detail))), safeCell_(storageStatus || "Active")
   ];
   const savedRow = rowNumber || sheet.getLastRow() + 1;
   sheet.getRange(savedRow, 1, 1, row.length).setValues([row]);
@@ -411,7 +651,7 @@ function rebuildIndusIdTracker_(audit, tracker, rootFolderId) {
   records.forEach((row) => {
     const indusId = String(row[10] || "").trim().toUpperCase();
     const checklist = String(row[12] || "").trim();
-    normalizeChecklistCatalog_(row[AUDIT_TRACKER_HEADERS.length - 1]).forEach((name) => addChecklistToCatalog_(catalog, name));
+    normalizeChecklistCatalog_(row[AUDIT_TRACKER_HEADERS.indexOf("Checklist Catalog JSON")]).forEach((name) => addChecklistToCatalog_(catalog, name));
     addChecklistToCatalog_(catalog, checklist);
     if (!indusId || !checklist) return;
     if (!byId[indusId]) byId[indusId] = { latest: row, checklists: {} };
