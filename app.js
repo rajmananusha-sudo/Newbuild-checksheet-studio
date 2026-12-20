@@ -15,6 +15,7 @@
   const PERSONNEL_ENTRY_LIMIT = 8;
   const AIRTEL_HOTO_TEMPLATE_ID = "tpl-airtel-hoto-checklist";
   const REBOUND_HAMMER_TEMPLATE_ID = "tpl-rebound-hammer-checklist";
+  const BUILD_PARTNER_OPTIONS = ["Innovis", "Tesla", "Netis", "Eureka", "Etel", "Mobiserve"];
   const TEMPLATE_PHOTO_LIMITS = {
     "tpl-rfai-checklist": 1,
     "tpl-rfai-snags-checklist": 1,
@@ -154,7 +155,14 @@
     { id: "country", label: "Country", type: "select", options: ["Uganda", "Zambia", "Nigeria"], required: true },
     { id: "tower_height", label: "Tower Height", type: "text" },
     { id: "site_type", label: "Site Type", type: "select", options: ["GBT", "RTT", "RTP", "RTM", "GBM"], required: true },
-    { id: "build_partner", label: "Build Partner", type: "text" },
+    {
+      id: "build_partner",
+      label: "Build Partner",
+      type: "select",
+      options: BUILD_PARTNER_OPTIONS,
+      allowOther: true,
+      otherLabel: "Enter build partner name"
+    },
     {
       id: "quality_agency",
       label: "Quality Agency",
@@ -1864,7 +1872,10 @@
     if (refreshButton) refreshButton.disabled = true;
 
     try {
-      const result = await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity);
+      const result = await fetchLatestPtwReportsWithRetry(indusId, activity, () => {
+        submission.relatedPtwFetchMessage = `PTW lookup did not respond. Retrying latest ${activity} PTWs...`;
+        if (statusElement) statusElement.textContent = submission.relatedPtwFetchMessage;
+      });
       if (getSubmissionIndusId(submission).trim().toUpperCase() !== indusId) return;
       if (submission.relatedPtwManualOverride) {
         submission.relatedPtwFetchStatus = "manual";
@@ -2895,6 +2906,21 @@
     });
   }
 
+  async function fetchLatestPtwReportsWithRetry(indusId, activity, onRetry) {
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity);
+      } catch (error) {
+        lastError = error;
+        if (attempt === 1) break;
+        onRetry?.();
+        await new Promise((resolve) => window.setTimeout(resolve, 900));
+      }
+    }
+    throw lastError || new Error("Drive lookup failed.");
+  }
+
   function fetchLatestPtwReportsThroughGoogleBridge(indusId, activity) {
     return new Promise((resolve, reject) => {
       if (!GOOGLE_APPS_SCRIPT_URL) {
@@ -2912,7 +2938,7 @@
       let bridgeWindow = null;
       let bridgeOrigin = "";
       const initInterval = window.setInterval(sendBridgeInit, 250);
-      const timeout = window.setTimeout(() => finish(new Error("PTW Drive lookup timed out.")), 60000);
+      const timeout = window.setTimeout(() => finish(new Error("PTW Drive lookup timed out.")), 35000);
       const finish = (error, result) => {
         window.clearInterval(initInterval);
         window.clearTimeout(timeout);
@@ -3297,6 +3323,20 @@
     } else {
       Object.assign(countryField, deepClone(STANDARD_SITE_FIELDS.find((field) => field.id === "country")));
     }
+    let buildPartnerField = normalized.siteFields.find((field) => getReusableFieldKey(field) === "build_partner");
+    if (!buildPartnerField) {
+      const countryIndex = normalized.siteFields.indexOf(countryField);
+      const indusIdIndex = normalized.siteFields.findIndex(isIndusIdField);
+      const insertIndex = countryIndex >= 0 ? countryIndex + 1 : indusIdIndex + 1;
+      buildPartnerField = deepClone(STANDARD_SITE_FIELDS.find((field) => field.id === "build_partner"));
+      normalized.siteFields.splice(insertIndex, 0, buildPartnerField);
+    }
+    buildPartnerField.label = buildPartnerField.id === "tsp_name" ? "Build Partner / TSP Name" : "Build Partner";
+    buildPartnerField.type = "select";
+    buildPartnerField.options = BUILD_PARTNER_OPTIONS.slice();
+    buildPartnerField.allowOther = true;
+    buildPartnerField.otherLabel = "Enter build partner name";
+    buildPartnerField.readOnly = false;
     const qualityAgencyField = normalized.siteFields.find((field) => getReusableFieldKey(field) === "quality_agency");
     if (qualityAgencyField) {
       qualityAgencyField.label = "Quality Agency";

@@ -108,7 +108,7 @@ function fetchLatestPtwReports(indusId, activity) {
     try {
       const file = DriveApp.getFileById(fileId);
       if (file.isTrashed() || file.getMimeType() !== MimeType.PDF || !fileIsInFolder_(file, indusFolder.getId())) return;
-      const thumbnail = file.getThumbnail();
+      const thumbnail = getPtwPdfThumbnailWithRetry_(file.getId());
       if (!thumbnail) return;
       seenNumbers.add(ptwNumber);
       reports.push({
@@ -124,6 +124,19 @@ function fetchLatestPtwReports(indusId, activity) {
   });
 
   return { indusId: normalizedId, activity, reports };
+}
+
+function getPtwPdfThumbnailWithRetry_(fileId) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const thumbnail = DriveApp.getFileById(fileId).getThumbnail();
+      if (thumbnail) return thumbnail;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+    if (attempt < 2) Utilities.sleep(400 * (attempt + 1));
+  }
+  return null;
 }
 
 function fileIsInFolder_(file, folderId) {

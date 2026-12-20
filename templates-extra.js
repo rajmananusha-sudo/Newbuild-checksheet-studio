@@ -19,7 +19,15 @@
   const makePtwSiteFields = (fields) => [
     { id: "indus_id", label: "Indus ID", type: "text", required: true },
     { id: "activity_type", label: "Type of Activity", type: "text", readOnly: true },
-    { id: "tsp_name", label: "Partner/TSP Name", type: "text", required: true },
+    {
+      id: "tsp_name",
+      label: "Build Partner / TSP Name",
+      type: "select",
+      options: ["Innovis", "Tesla", "Netis", "Eureka", "Etel", "Mobiserve"],
+      allowOther: true,
+      otherLabel: "Enter build partner name",
+      required: true
+    },
     { id: "ptw_serial", label: "PTW Serial Number", type: "text", required: true },
     { id: "ptw_number", label: "PTW Number (Auto-generated)", type: "text", required: true, readOnly: true },
     {
