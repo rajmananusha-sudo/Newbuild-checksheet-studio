@@ -38,10 +38,6 @@
     criteria: "Foundation Concrete Volume (in Cubic M) and Total Number of Cement Bags Consumed (in Number).",
     inputLabel: "Actual Value"
   };
-  const PTW_PHOTO_TEMPLATE_IDS = new Set([
-    "tpl-electrical-and-earthing-acceptance-checksheet",
-    "tpl-tower-check-sheet-a-r1-1"
-  ]);
   const PTW_DAY_PHOTO_TEMPLATE_IDS = new Set([
     "tpl-c2-civil-stage-audit-r1",
     "tpl-tower-check-sheet-a-r1-1",
@@ -148,10 +144,8 @@
     "July", "August", "September", "October", "November", "December"
   ];
   const IN_TIME_PHOTO_TITLE = "Photograph 1 - In Time Photo & Site Safety";
-  const IN_TIME_PTW_PHOTO_TITLE = "Photograph 1 - In Time Photo, Site Safety & PTW Number";
   const IN_TIME_PHOTO_REQUIREMENT =
     "In Time Photo: capture audit engineer/supervisor selfie with clear site/work-area background at audit start time. Site Safety Photos: capture PPE compliance, barricading/signage, safe access, and work-area readiness.";
-  const IN_TIME_PTW_PHOTO_REQUIREMENT = `${IN_TIME_PHOTO_REQUIREMENT} PTW Number: capture the applicable Permit To Work (PTW) number/document clearly and mention the PTW number in caption/remarks.`;
   const STATUS_OPTIONS = ["Pending", "OK", "Not OK", "N/A"];
   const STANDARD_SITE_FIELDS = [
     { id: "indus_id", label: "Indus ID", type: "text", required: true },
@@ -3438,9 +3432,8 @@
     if (!firstPhoto) return;
     const label = `${firstPhoto.title || ""} ${firstPhoto.requirement || ""}`.toLowerCase();
     if (!/(in[\s-]*time|start selfie|audit in-time|site readiness)/i.test(label)) return;
-    const needsPtw = PTW_PHOTO_TEMPLATE_IDS.has(template.id);
-    firstPhoto.title = needsPtw ? IN_TIME_PTW_PHOTO_TITLE : IN_TIME_PHOTO_TITLE;
-    firstPhoto.requirement = needsPtw ? IN_TIME_PTW_PHOTO_REQUIREMENT : IN_TIME_PHOTO_REQUIREMENT;
+    firstPhoto.title = IN_TIME_PHOTO_TITLE;
+    firstPhoto.requirement = IN_TIME_PHOTO_REQUIREMENT;
   }
 
   function applyPtwDayPhotoMigration(template) {
