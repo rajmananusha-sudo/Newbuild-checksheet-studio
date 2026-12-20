@@ -1,12 +1,12 @@
 {
-  "name": "Civil Checksheet Studio",
-  "short_name": "Checksheet",
-  "description": "Mobile field audit checksheet capture with photo evidence and PDF reports.",
+  "name": "Indus Africa Checksheets",
+  "short_name": "Indus Africa",
+  "description": "Indus Africa mobile field audit checksheet capture with photo evidence and PDF reports.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f7f9",
-  "theme_color": "#0f766e",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0b2f40",
   "icons": [
     {
       "src": "icon.svg",
