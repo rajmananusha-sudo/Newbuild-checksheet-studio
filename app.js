@@ -68,6 +68,12 @@
     "tpl-ptw-electrical": { activity: "Electrical" },
     "tpl-ptw-excavation": { activity: "Excavation" }
   };
+  const RELATED_PTW_PHOTO_REQUIREMENT_ID = "latest-related-ptw-documents";
+  const RELATED_PTW_ACTIVITY_BY_TEMPLATE = {
+    "tpl-c2-civil-stage-audit-r1": "Excavation",
+    "tpl-tower-check-sheet-a-r1-1": "Height",
+    "tpl-electrical-and-earthing-acceptance-checksheet": "Electrical"
+  };
   const PTW_COUNTRY_PREFIXES = {
     Uganda: "IIUL",
     Zambia: "IIZL",
@@ -159,7 +165,7 @@
       id: "quality_agency",
       label: "Quality Agency",
       type: "select",
-      options: ["Self Certified"],
+      options: ["Terrasat", "Inhouse", "Self Certified"],
       allowOther: true,
       otherLabel: "Enter agency name",
       required: true
@@ -491,6 +497,7 @@
   let submissionFeedbackState = "";
   const pendingPdfPreparations = new Map();
   const photoSrcCache = new Map();
+  const relatedPtwFetchStates = new Map();
   const checklistSelection = { function: "", team: "", workstream: "" };
 
   const els = {};
@@ -911,6 +918,7 @@
         if (isIndusIdInput) input.value = input.value.toUpperCase().replace(/\s+/g, "");
         input.closest(".field-control")?.classList.remove("field-control-prefilled");
         updateMetaField(submission, input);
+        if (isIndusIdInput) fetchRelatedPtwDocuments(submission);
       });
       if (isIndusIdInput) {
         input.addEventListener("change", () => {
@@ -920,6 +928,7 @@
           if (status) status.textContent = metadataPrefillMessage(result);
           persistActiveSubmission(false);
           renderSidebar();
+          fetchRelatedPtwDocuments(submission);
         });
       }
     });
@@ -993,6 +1002,7 @@
     hydratePhotoImages(els.checklistSections);
     renderSubmissionActions(submission);
     refreshIcons();
+    fetchRelatedPtwDocuments(submission);
   }
 
   function renderMetaField(field, value) {
@@ -1590,22 +1600,67 @@
         <div class="photo-requirements ${TEMPLATE_PHOTO_LIMITS[template.id] === 1 ? "photo-requirements-two-up" : ""}">
           ${template.photoRequirements.map((requirement) => {
             const evidence = getPhotoEvidence(submission, requirement.id);
+            const relatedPtwActivity = requirement.id === RELATED_PTW_PHOTO_REQUIREMENT_ID
+              ? RELATED_PTW_ACTIVITY_BY_TEMPLATE[template.id]
+              : "";
             return `
               <div class="photo-requirement" data-photo-id="${escapeAttr(requirement.id)}">
                 <h4>${escapeHtml(requirement.title)}</h4>
                 <p class="checkpoint-criteria">${escapeHtml(requirement.requirement)}</p>
-                ${requirement.descriptionLabel ? `
+                ${relatedPtwActivity ? renderRelatedPtwCapture(submission, evidence, relatedPtwActivity) : requirement.descriptionLabel ? `
                   <label class="photo-description-control">
                     <span>${escapeHtml(requirement.descriptionLabel)}</span>
                     <textarea data-photo-description="${escapeAttr(requirement.id)}" placeholder="Write ${escapeAttr(requirement.descriptionLabel.toLowerCase())}">${escapeHtml(evidence.description || "")}</textarea>
                   </label>
                 ` : ""}
-                ${renderPhotoUploader("requirement", requirement.id, evidence.photos || [], requirement.limit || photoLimit)}
+                ${relatedPtwActivity ? "" : renderPhotoUploader("requirement", requirement.id, evidence.photos || [], requirement.limit || photoLimit)}
               </div>
             `;
           }).join("")}
         </div>
       </section>
+    `;
+  }
+
+  function renderRelatedPtwCapture(submission, evidence, activity) {
+    const photos = evidence.photos || [];
+    const statusMessage = submission.relatedPtwFetchMessage || "Enter this checklist's Indus ID to load matching PTWs.";
+    return `
+      <div class="related-ptw-capture">
+        <div class="related-ptw-header">
+          <p data-related-ptw-status role="status" aria-live="polite">${escapeHtml(statusMessage)}</p>
+          <button class="icon-button" type="button" data-refresh-related-ptw title="Refresh latest ${escapeAttr(activity)} PTWs" aria-label="Refresh latest ${escapeAttr(activity)} PTWs" ${submission.relatedPtwFetchStatus === "loading" ? "disabled" : ""}>
+            <i data-lucide="refresh-cw" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="related-ptw-slots">
+          ${[0, 1].map((slot) => {
+            const photo = photos[slot];
+            const editing = submission.relatedPtwEditingSlot === slot;
+            const editable = !photo || editing;
+            const fieldId = `related-ptw-number-${slot}`;
+            return `
+              <article class="related-ptw-slot">
+                <div class="photo-image-frame" data-photo-frame-slot="${slot}">
+                  <img ${photo ? `data-photo-ref="${escapeAttr(getPhotoStorageKey(photo))}" src="${escapeAttr(getPhotoRenderSrc(photo))}"` : `src="${PHOTO_PLACEHOLDER}"`} alt="Front page preview for PTW capture ${slot + 1}" />
+                </div>
+                <label class="related-ptw-number-field" for="${fieldId}">
+                  PTW Number ${slot + 1}
+                  <input id="${fieldId}" type="text" data-related-ptw-number="${slot}" value="${escapeAttr(photo?.ptwNumber || "")}" placeholder="Enter PTW Number" ${editable ? "" : "readonly"} />
+                </label>
+                ${photo ? `<button class="ghost-button related-ptw-edit" type="button" data-edit-related-ptw-slot="${slot}">${editing ? "Cancel change" : "Change PTW"}</button>` : ""}
+                ${photo ? `<p class="related-ptw-source">${photo.source === "manual" ? "Field capture" : "Drive front-page preview"}${photo.submittedAt ? ` · ${escapeHtml(formatDateTime(photo.submittedAt))}` : ""}</p>` : `<p class="related-ptw-source">No PTW loaded in this slot.</p>`}
+                <label class="photo-drop related-ptw-replace">
+                  <i data-lucide="${photo ? "refresh-cw" : "camera"}" aria-hidden="true"></i>
+                  ${photo ? "Replace PTW page" : "Capture / upload PTW page"}
+                  <input type="file" data-related-ptw-slot="${slot}" hidden accept="image/*" capture="environment" ${slot > photos.length ? "disabled" : ""} />
+                </label>
+              </article>
+            `;
+          }).join("")}
+        </div>
+        <p class="photo-note">The two records are selected by Indus ID and PTW type. Each slot must have a different PTW Number.</p>
+      </div>
     `;
   }
 
@@ -1704,6 +1759,172 @@
       });
     });
 
+    els.checklistSections.querySelectorAll("[data-refresh-related-ptw]").forEach((button) => {
+      button.addEventListener("click", () => fetchRelatedPtwDocuments(submission, true));
+    });
+
+    els.checklistSections.querySelectorAll("[data-edit-related-ptw-slot]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const slot = Number(button.dataset.editRelatedPtwSlot);
+        submission.relatedPtwEditingSlot = submission.relatedPtwEditingSlot === slot ? null : slot;
+        renderFill();
+        els.checklistSections.querySelector(`[data-related-ptw-number="${slot}"]`)?.focus();
+      });
+    });
+
+    els.checklistSections.querySelectorAll("[data-related-ptw-slot]").forEach((input) => {
+      input.addEventListener("change", () => replaceRelatedPtwPhoto(submission, input));
+    });
+
+  }
+
+  function normalizePtwDisplayNumber(value) {
+    return String(value || "").trim().replace(/\s+/g, " ").toUpperCase();
+  }
+
+  async function replaceRelatedPtwPhoto(submission, input) {
+    const slot = Number(input.dataset.relatedPtwSlot);
+    const evidence = getPhotoEvidence(submission, RELATED_PTW_PHOTO_REQUIREMENT_ID);
+    const photos = evidence.photos || (evidence.photos = []);
+    const numberInput = els.checklistSections.querySelector(`[data-related-ptw-number="${slot}"]`);
+    const ptwNumber = normalizePtwDisplayNumber(numberInput?.value);
+    const file = input.files?.[0];
+    const indusId = getSubmissionIndusId(submission).trim().toUpperCase();
+    if (!/^(UG|ZM|NG)-\d{7}$/.test(indusId)) {
+      input.value = "";
+      alert("Enter a valid Indus ID before adding a PTW page.");
+      return;
+    }
+    if (!ptwNumber) {
+      input.value = "";
+      alert("Enter the PTW Number before adding its front page.");
+      numberInput?.focus();
+      return;
+    }
+    if (photos.some((photo, index) => index !== slot && normalizePtwDisplayNumber(photo?.ptwNumber) === ptwNumber)) {
+      input.value = "";
+      alert("Each PTW capture must have a different PTW Number.");
+      numberInput?.focus();
+      return;
+    }
+    if (slot > photos.length) {
+      input.value = "";
+      alert("Add the first PTW capture before adding the second.");
+      return;
+    }
+    input.value = "";
+    if (!file) return;
+
+    try {
+      const location = await getGeoTag();
+      const photo = await fileToPhoto(file, location);
+      photo.ptwNumber = ptwNumber;
+      photo.source = "manual";
+      photo.sourceFileName = file.name;
+      photo.submittedAt = new Date().toISOString();
+      if (slot === photos.length) photos.push(photo);
+      else photos[slot] = photo;
+      submission.relatedPtwFetchedIndusId = getSubmissionIndusId(submission).toUpperCase();
+      submission.relatedPtwManualOverride = true;
+      submission.relatedPtwEditingSlot = null;
+      markSubmissionDraft(submission);
+      persistActiveSubmission(false);
+      renderFill();
+    } catch (error) {
+      alert(error.message || "Could not store this PTW front page.");
+    }
+  }
+
+  async function fetchRelatedPtwDocuments(submission, force = false) {
+    const activity = RELATED_PTW_ACTIVITY_BY_TEMPLATE[submission?.templateId];
+    if (!activity) return;
+    const indusId = getSubmissionIndusId(submission).trim().toUpperCase();
+    const statusElement = els.checklistSections?.querySelector("[data-related-ptw-status]");
+    if (!/^(UG|ZM|NG)-\d{7}$/.test(indusId)) {
+      submission.relatedPtwFetchMessage = "Enter a valid Indus ID to load PTWs from its Drive folder.";
+      if (statusElement) statusElement.textContent = submission.relatedPtwFetchMessage;
+      return;
+    }
+
+    if (submission.relatedPtwFetchedIndusId && submission.relatedPtwFetchedIndusId !== indusId) {
+      getPhotoEvidence(submission, RELATED_PTW_PHOTO_REQUIREMENT_ID).photos = [];
+      delete submission.relatedPtwManualOverride;
+      delete submission.relatedPtwEditingSlot;
+      submission.relatedPtwFetchedIndusId = "";
+      markSubmissionDraft(submission);
+      persistActiveSubmission(false);
+    }
+
+    const requestKey = `${submission.id}|${indusId}|${activity}`;
+    if (submission.relatedPtwManualOverride && !force) {
+      submission.relatedPtwFetchMessage = "Manual PTW capture is active. Refresh to replace it with the latest Drive records.";
+      if (statusElement) statusElement.textContent = submission.relatedPtwFetchMessage;
+      return;
+    }
+    if (!force && relatedPtwFetchStates.has(requestKey)) return;
+    relatedPtwFetchStates.set(requestKey, "loading");
+    submission.relatedPtwFetchStatus = "loading";
+    submission.relatedPtwFetchMessage = `Loading latest ${activity} PTWs for ${indusId}...`;
+    if (statusElement) statusElement.textContent = submission.relatedPtwFetchMessage;
+    const refreshButton = els.checklistSections?.querySelector("[data-refresh-related-ptw]");
+    if (refreshButton) refreshButton.disabled = true;
+
+    try {
+      const result = await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity);
+      if (getSubmissionIndusId(submission).trim().toUpperCase() !== indusId) return;
+      if (submission.relatedPtwManualOverride) {
+        submission.relatedPtwFetchStatus = "manual";
+        submission.relatedPtwFetchMessage = "Manual PTW capture is active. Refresh to replace it with the latest Drive records.";
+        saveState();
+        return;
+      }
+      const uniqueReports = [];
+      const seenNumbers = new Set();
+      (result?.reports || []).forEach((report) => {
+        const number = normalizePtwDisplayNumber(report.ptwNumber);
+        if (!number || seenNumbers.has(number) || !report.previewBase64) return;
+        seenNumbers.add(number);
+        uniqueReports.push({ ...report, ptwNumber: number });
+      });
+      const evidence = getPhotoEvidence(submission, RELATED_PTW_PHOTO_REQUIREMENT_ID);
+      const current = evidence.photos || [];
+      const currentSignature = current.map((photo) => `${photo.ptwNumber}|${photo.source}|${photo.sourceFileName}|${photo.submittedAt}`).join("\n");
+      const newSignature = uniqueReports.map((report) => `${report.ptwNumber}|${report.fileName}|${report.submittedAt}`).join("\n");
+      let changed = false;
+      if (uniqueReports.length && currentSignature !== newSignature) {
+        evidence.photos = await Promise.all(uniqueReports.map(async (report) => {
+          const dataUrl = `data:${report.previewMimeType || "image/jpeg"};base64,${report.previewBase64}`;
+          const photo = await storePhotoRecord(dataUrl, null, report.submittedAt || new Date().toISOString());
+          photo.ptwNumber = report.ptwNumber;
+          photo.source = "drive";
+          photo.sourceFileName = report.fileName || "PTW.pdf";
+          photo.submittedAt = report.submittedAt || "";
+          return photo;
+        }));
+        changed = true;
+      }
+      submission.relatedPtwFetchedIndusId = indusId;
+      if (uniqueReports.length) submission.relatedPtwManualOverride = false;
+      submission.relatedPtwFetchStatus = uniqueReports.length ? "loaded" : "empty";
+      submission.relatedPtwFetchMessage = uniqueReports.length
+        ? `Loaded ${uniqueReports.length} unique ${activity} PTW${uniqueReports.length === 1 ? "" : "s"} from this Indus ID folder.`
+        : current.length
+          ? `No saved ${activity} PTWs were found on refresh. Existing captures were kept; enter a different PTW Number and replace a page if required.`
+          : `No saved ${activity} PTWs were found in this Indus ID folder. Enter a PTW Number and capture or upload the front page below.`;
+      if (changed) {
+        markSubmissionDraft(submission);
+        persistActiveSubmission(false);
+      } else {
+        saveState();
+      }
+    } catch (error) {
+      submission.relatedPtwFetchStatus = "error";
+      submission.relatedPtwFetchMessage = `Could not load PTWs: ${String(error?.message || "Drive lookup failed.")}. You can enter the PTW Number and capture or upload the front page below.`;
+      saveState();
+    } finally {
+      relatedPtwFetchStates.set(requestKey, "done");
+      if (submission.id === state.activeSubmissionId) renderFill();
+    }
   }
 
   function renderTemplates() {
@@ -1994,6 +2215,7 @@
     }
     submission.itemResponses ||= {};
     submission.photoEvidence ||= {};
+    if (migrateRelatedPtwPhotoEvidence(submission)) saveState();
 
     submission.templateSnapshot.siteFields.forEach((field) => {
       if (field.type === "date" && !submission.meta[field.id]) {
@@ -2143,10 +2365,10 @@
     });
   }
 
-  async function storePhotoRecord(src, location, capturedAt) {
+  async function storePhotoRecord(src, location, capturedAt, metadata = {}) {
     const storageKey = uid("photo");
     photoSrcCache.set(storageKey, src);
-    const record = buildPhotoRecord(storageKey, location, capturedAt);
+    const record = buildPhotoRecord(storageKey, location, capturedAt, metadata);
     try {
       await putPhotoSrc(storageKey, src);
       return record;
@@ -2155,13 +2377,14 @@
     }
   }
 
-  function buildPhotoRecord(storageKey, location, capturedAt) {
+  function buildPhotoRecord(storageKey, location, capturedAt, metadata = {}) {
     return {
       id: storageKey,
       storage: "indexedDB",
       storageKey,
       capturedAt,
-      location
+      location,
+      ...metadata
     };
   }
 
@@ -2678,6 +2901,66 @@
     });
   }
 
+  function fetchLatestPtwReportsThroughGoogleBridge(indusId, activity) {
+    return new Promise((resolve, reject) => {
+      if (!GOOGLE_APPS_SCRIPT_URL) {
+        reject(new Error("The Drive lookup service is not configured."));
+        return;
+      }
+      const iframe = document.createElement("iframe");
+      iframe.title = "Secure PTW Drive lookup connection";
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.tabIndex = -1;
+      iframe.className = "submission-bridge-frame";
+      iframe.src = GOOGLE_APPS_SCRIPT_URL;
+      const requestId = uid("ptwlookup");
+      const bridgeToken = uid("bridge");
+      let bridgeWindow = null;
+      let bridgeOrigin = "";
+      const initInterval = window.setInterval(sendBridgeInit, 250);
+      const timeout = window.setTimeout(() => finish(new Error("PTW Drive lookup timed out.")), 60000);
+      const finish = (error, result) => {
+        window.clearInterval(initInterval);
+        window.clearTimeout(timeout);
+        window.removeEventListener("message", onMessage);
+        iframe.remove();
+        if (error) reject(error);
+        else resolve(result);
+      };
+      const onMessage = (event) => {
+        const originAllowed = event.origin === "https://script.google.com" || /^https:\/\/(?:[a-z0-9-]+-)?script\.googleusercontent\.com$/i.test(event.origin);
+        if (!originAllowed || event.data?.token !== bridgeToken) return;
+        if (event.data?.type === "CHECKSHEET_BRIDGE_READY") {
+          if (bridgeWindow) return;
+          bridgeWindow = event.source;
+          bridgeOrigin = event.origin;
+          bridgeWindow.postMessage({ type: "CHECKSHEET_FETCH_PTWS", token: bridgeToken, requestId, indusId, activity }, bridgeOrigin);
+        } else if (event.source === bridgeWindow && event.origin === bridgeOrigin && event.data?.type === "CHECKSHEET_FETCH_PTWS_RESULT" && event.data.requestId === requestId) {
+          if (!event.data.success) finish(new Error(event.data.error || "PTW Drive lookup failed."));
+          else finish(null, event.data.result);
+        }
+      };
+      function sendBridgeInit() {
+        const queue = [iframe.contentWindow];
+        const visited = new Set();
+        while (queue.length && visited.size < 32) {
+          const frame = queue.shift();
+          if (!frame || visited.has(frame)) continue;
+          visited.add(frame);
+          try {
+            frame.postMessage({ type: "CHECKSHEET_INIT", token: bridgeToken }, "*");
+            for (let index = 0; index < frame.length && visited.size + queue.length < 32; index += 1) queue.push(frame.frames[index]);
+          } catch {
+            // Google may temporarily block cross-origin frame traversal during load.
+          }
+        }
+      }
+      window.addEventListener("message", onMessage);
+      document.body.appendChild(iframe);
+      sendBridgeInit();
+    });
+  }
+
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -3020,6 +3303,15 @@
     } else {
       Object.assign(countryField, deepClone(STANDARD_SITE_FIELDS.find((field) => field.id === "country")));
     }
+    const qualityAgencyField = normalized.siteFields.find((field) => getReusableFieldKey(field) === "quality_agency");
+    if (qualityAgencyField) {
+      qualityAgencyField.label = "Quality Agency";
+      qualityAgencyField.type = "select";
+      qualityAgencyField.options = ["Terrasat", "Inhouse", "Self Certified"];
+      qualityAgencyField.allowOther = true;
+      qualityAgencyField.otherLabel = "Enter agency name";
+      qualityAgencyField.readOnly = false;
+    }
     normalized.sections = (normalized.sections || []).map((section, sectionIndex) => ({
       id: section.id || slugify(section.title || `section-${sectionIndex + 1}`),
       title: section.title || `Section ${sectionIndex + 1}`,
@@ -3080,6 +3372,7 @@
   function applyTemplateTextMigrations(template) {
     applyFirstPhotoInstructionMigration(template);
     applyPtwDayPhotoMigration(template);
+    applyRelatedPtwPhotoMigration(template);
     applyElectricalEarthingMigration(template);
     if (!C2_C3_CIVIL_TEMPLATE_IDS.has(template.id)) return;
     template.sections.forEach((section) => {
@@ -3099,6 +3392,20 @@
       return;
     }
     postConcretingSection.items.push({ ...FOUNDATION_VOLUME_CHECKPOINT });
+  }
+
+  function applyRelatedPtwPhotoMigration(template) {
+    const activity = RELATED_PTW_ACTIVITY_BY_TEMPLATE[template.id];
+    if (!activity) return;
+    const requirement = {
+      id: RELATED_PTW_PHOTO_REQUIREMENT_ID,
+      title: "Permit to Work (PTW) Documents",
+      requirement: `The latest two ${activity} PTWs from this Indus ID's Drive folder are shown below with their unique PTW Numbers and front-page previews. Use the field capture option if a PTW is missing or needs replacement.`,
+      limit: 2
+    };
+    const existing = template.photoRequirements.find((photo) => photo.id === requirement.id);
+    if (existing) Object.assign(existing, requirement);
+    else template.photoRequirements.splice(Math.min(1, template.photoRequirements.length), 0, requirement);
   }
 
   function applyElectricalEarthingMigration(template) {
@@ -3138,11 +3445,31 @@
 
   function applyPtwDayPhotoMigration(template) {
     if (!PTW_DAY_PHOTO_TEMPLATE_IDS.has(template.id)) return;
-    const existingIds = new Set((template.photoRequirements || []).map((requirement) => requirement.id));
-    const additions = PTW_DAY_PHOTO_REQUIREMENTS
-      .filter((requirement) => !existingIds.has(requirement.id))
-      .map((requirement) => ({ ...requirement }));
-    if (additions.length) template.photoRequirements.splice(Math.min(1, template.photoRequirements.length), 0, ...additions);
+    const legacyIds = new Set(PTW_DAY_PHOTO_REQUIREMENTS.map((requirement) => requirement.id));
+    template.photoRequirements = (template.photoRequirements || []).filter((requirement) => !legacyIds.has(requirement.id));
+  }
+
+  function migrateRelatedPtwPhotoEvidence(submission) {
+    if (!RELATED_PTW_ACTIVITY_BY_TEMPLATE[submission.templateId] || submission.relatedPtwLegacyEvidenceMigrated) return false;
+    const combined = getPhotoEvidence(submission, RELATED_PTW_PHOTO_REQUIREMENT_ID);
+    const photos = combined.photos || (combined.photos = []);
+    PTW_DAY_PHOTO_REQUIREMENTS.forEach((requirement) => {
+      const previous = submission.photoEvidence[requirement.id];
+      const legacyNumber = normalizePtwDisplayNumber(previous?.description);
+      (previous?.photos || []).forEach((photo) => {
+        if (photos.length >= 2) return;
+        const ptwNumber = normalizePtwDisplayNumber(photo.ptwNumber || legacyNumber);
+        const duplicate = photos.some((existing) =>
+          (ptwNumber && normalizePtwDisplayNumber(existing.ptwNumber) === ptwNumber) ||
+          (photo.id && existing.id === photo.id)
+        );
+        if (duplicate) return;
+        photos.push({ ...photo, ptwNumber, source: photo.source || "manual" });
+      });
+      delete submission.photoEvidence[requirement.id];
+    });
+    submission.relatedPtwLegacyEvidenceMigrated = true;
+    return true;
   }
 
   function standardizeSiteFields(fields) {
@@ -3289,6 +3616,7 @@
                     <div class="photo-image-frame">
                       <img src="${escapeAttr(src)}" alt="Captured evidence photo" />
                     </div>
+                    ${photo.ptwNumber ? `<p class="print-photo-ptw-number"><strong>PTW Number:</strong> ${escapeHtml(photo.ptwNumber)}</p>` : ""}
                   </div>
                 `;
               })

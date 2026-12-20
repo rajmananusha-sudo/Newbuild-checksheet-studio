@@ -18,6 +18,11 @@ const EMAIL_QUEUE_RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
 const EMAIL_RETRY_BASE_DELAY_MS = 60 * 60 * 1000;
 const EMAIL_QUEUE_NEXT_AT_PROPERTY = "EMAIL_QUEUE_NEXT_AT";
 const EMAIL_REGISTER_HEADERS = ["Email Attempts", "Last Email Error", "Last Email Attempt (EAT)"];
+const PTW_CHECKLIST_NAMES = {
+  Excavation: "Excavation, Piling & Other Below Ground Level Work Permit",
+  Height: "Height Work Permit (For Group Working Only)",
+  Electrical: "Electrical Work Permit"
+};
 
 const AUDIT_TRACKER_HEADERS = [
   "Request ID", "Submitted At (EAT)", "Inspection Date", "Start Time", "End Time",
@@ -63,6 +68,70 @@ function doGet() {
   return HtmlService.createHtmlOutputFromFile("Bridge")
     .setTitle("Checksheet submission bridge")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function fetchLatestPtwReports(indusId, activity) {
+  const normalizedId = String(indusId || "").trim().toUpperCase();
+  const checklistName = PTW_CHECKLIST_NAMES[String(activity || "")];
+  if (!/^(UG|ZM|NG)-\d{7}$/.test(normalizedId)) throw new Error("Enter a valid Indus ID before loading PTW records.");
+  if (!checklistName) throw new Error("Unsupported PTW activity.");
+
+  const settings = getStorageSettings_();
+  const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
+  const audit = spreadsheet.getSheetByName(CONFIG.auditTrackerName);
+  const register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
+  if (!audit || audit.getLastRow() < 2) return { indusId: normalizedId, activity, reports: [] };
+
+  const indusFolder = findExistingIndusFolder_(settings.folderId, normalizedId);
+  if (!indusFolder) return { indusId: normalizedId, activity, reports: [] };
+
+  const ptwIndex = AUDIT_TRACKER_HEADERS.indexOf("PTW Number");
+  const storageIndex = AUDIT_TRACKER_HEADERS.indexOf("Storage Status");
+  const rows = audit.getRange(2, 1, audit.getLastRow() - 1, AUDIT_TRACKER_HEADERS.length).getValues();
+  const candidates = rows.map((row) => ({ row, submittedAt: dateValue_(row[1]) }))
+    .filter(({ row }) => {
+      if (String(row[10] || "").trim().toUpperCase() !== normalizedId) return false;
+      if (checklistKey_(row[12]) !== checklistKey_(checklistName)) return false;
+      if (String(row[storageIndex] || "").toLowerCase() === "archived") return false;
+      return Boolean(normalizePtwNumber_(row[ptwIndex]));
+    })
+    .sort((left, right) => right.submittedAt - left.submittedAt);
+
+  const seenNumbers = new Set();
+  const reports = [];
+  candidates.forEach(({ row, submittedAt }) => {
+    if (reports.length >= 2) return;
+    const ptwNumber = normalizePtwNumber_(row[ptwIndex]);
+    if (seenNumbers.has(ptwNumber)) return;
+    const fileId = getStoredPdfId_(register, row);
+    if (!fileId) return;
+    try {
+      const file = DriveApp.getFileById(fileId);
+      if (file.isTrashed() || file.getMimeType() !== MimeType.PDF || !fileIsInFolder_(file, indusFolder.getId())) return;
+      const thumbnail = file.getThumbnail();
+      if (!thumbnail) return;
+      seenNumbers.add(ptwNumber);
+      reports.push({
+        ptwNumber,
+        fileName: file.getName(),
+        submittedAt: submittedAt ? new Date(submittedAt).toISOString() : "",
+        previewMimeType: thumbnail.getContentType() || "image/jpeg",
+        previewBase64: Utilities.base64Encode(thumbnail.getBytes())
+      });
+    } catch (error) {
+      console.warn(`Could not load PTW preview ${ptwNumber}: ${error.message || error}`);
+    }
+  });
+
+  return { indusId: normalizedId, activity, reports };
+}
+
+function fileIsInFolder_(file, folderId) {
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    if (parents.next().getId() === folderId) return true;
+  }
+  return false;
 }
 
 function submitReport(request) {
@@ -556,10 +625,23 @@ function validateRequest_(request) {
   if (!/^(UG|ZM|NG)-\d{7}$/.test(String(request.record.indusId || "").trim().toUpperCase())) {
     throw new Error("Indus ID must use UG-, ZM-, or NG- followed by exactly 7 digits.");
   }
+  validateUniqueRelatedPtwPhotos_(request.record);
   if (!["Uganda", "Zambia", "Nigeria"].includes(String(request.record.country || "").trim())) {
     throw new Error("Select Uganda, Zambia, or Nigeria as the Country.");
   }
   if (JSON.stringify(request.record).length > 2000000) throw new Error("The checklist data is too large to submit.");
+}
+
+function validateUniqueRelatedPtwPhotos_(record) {
+  const photos = record.photoEvidence && record.photoEvidence["latest-related-ptw-documents"]?.photos;
+  if (!Array.isArray(photos)) return;
+  const numbers = new Set();
+  photos.forEach((photo) => {
+    const number = normalizePtwNumber_(photo && photo.ptwNumber);
+    if (!number) throw new Error("Enter a PTW Number for each PTW photo.");
+    if (numbers.has(number)) throw new Error("The two PTW photos must have different PTW Numbers.");
+    numbers.add(number);
+  });
 }
 
 function resolveTerritory_(indusId, country) {
@@ -591,6 +673,15 @@ function getIndusFolder_(rootFolderId, territory, indusId) {
   const root = DriveApp.getFolderById(rootFolderId);
   const countryFolder = getOrCreateFolder_(root, territory);
   return getOrCreateFolder_(countryFolder, indusId);
+}
+
+function findExistingIndusFolder_(rootFolderId, indusId) {
+  const territory = countryFromIndusId_(indusId) || "Others";
+  const root = DriveApp.getFolderById(rootFolderId);
+  const countryFolders = root.getFoldersByName(territory);
+  if (!countryFolders.hasNext()) return null;
+  const idFolders = countryFolders.next().getFoldersByName(indusId);
+  return idFolders.hasNext() ? idFolders.next() : null;
 }
 
 function getOrCreateFolder_(parent, name) {

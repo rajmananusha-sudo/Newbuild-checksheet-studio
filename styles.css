@@ -812,6 +812,89 @@ button svg,
   margin: 0 0 6px;
 }
 
+.related-ptw-capture {
+  display: grid;
+  gap: 12px;
+}
+
+.related-ptw-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.related-ptw-header p,
+.related-ptw-source,
+.print-photo-ptw-number {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.related-ptw-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.related-ptw-slot {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.related-ptw-slot .photo-image-frame {
+  aspect-ratio: 4 / 3;
+  max-height: 300px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.related-ptw-number-field {
+  display: grid;
+  gap: 5px;
+  color: var(--slate);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.related-ptw-number-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--ink);
+  background: #ffffff;
+}
+
+.related-ptw-number-field input[readonly] {
+  background: #f3f7f8;
+}
+
+.related-ptw-edit,
+.related-ptw-replace {
+  width: 100%;
+}
+
+.related-ptw-replace {
+  cursor: pointer;
+}
+
+.print-photo-ptw-number {
+  padding: 4px 2px 1px;
+  color: #475569;
+}
+
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -1046,7 +1129,8 @@ button svg,
   .field-grid,
   .summary-strip,
   .photo-requirements-two-up,
-  .photo-grid {
+  .photo-grid,
+  .related-ptw-slots {
     grid-template-columns: 1fr;
   }
 

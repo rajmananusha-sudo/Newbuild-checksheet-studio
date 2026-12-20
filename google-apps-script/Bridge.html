@@ -18,6 +18,14 @@
           return;
         }
         if (!allowedOrigin || event.origin !== allowedOrigin || event.data?.token !== bridgeToken) return;
+        if (event.data?.type === "CHECKSHEET_FETCH_PTWS" && event.data.requestId) {
+          const requestId = event.data.requestId;
+          google.script.run
+            .withSuccessHandler((result) => sendPtwResult(requestId, { success: true, result }))
+            .withFailureHandler((error) => sendPtwResult(requestId, { success: false, error: error.message || "PTW records could not be loaded." }))
+            .fetchLatestPtwReports(event.data.indusId, event.data.activity);
+          return;
+        }
         if (event.data?.type !== "CHECKSHEET_SUBMIT" || !event.data.requestId || !event.data.payload) return;
 
         const requestId = event.data.requestId;
@@ -29,6 +37,10 @@
 
       function sendResult(requestId, result) {
         window.top.postMessage({ type: "CHECKSHEET_SUBMIT_RESULT", token: bridgeToken, requestId, ...result }, allowedOrigin);
+      }
+
+      function sendPtwResult(requestId, result) {
+        window.top.postMessage({ type: "CHECKSHEET_FETCH_PTWS_RESULT", token: bridgeToken, requestId, ...result }, allowedOrigin);
       }
     </script>
   </body>
