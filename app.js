@@ -182,7 +182,7 @@
 
   const defaultTemplate = {
     id: "tpl-c2-civil-stage-audit-r1",
-    name: "Simple Foundation casting C2 Checksheet",
+    name: "Foundation casting C2 Checksheet",
     revision: "R1",
     source: "C1 & C2 Civil Check Sheet-A R1.xlsx",
     siteFields: [

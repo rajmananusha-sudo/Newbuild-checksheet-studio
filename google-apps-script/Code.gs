@@ -44,7 +44,7 @@ const INDUS_TRACKER_HEADERS = [
 ];
 
 const DEFAULT_CHECKLIST_CATALOG = [
-  "Simple Foundation casting C2 Checksheet",
+  "Foundation casting C2 Checksheet",
   "DG / OD Installation (C-3) Stage Audit Check Sheet",
   "Boundary wall/Fencing C4 stage Acceptance Checksheet",
   "Diesel Generator Acceptance Checksheet",
