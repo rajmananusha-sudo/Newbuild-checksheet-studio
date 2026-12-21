@@ -500,6 +500,7 @@
   const pendingPdfPreparations = new Map();
   const photoSrcCache = new Map();
   const relatedPtwFetchStates = new Map();
+  let relatedPtwRequestSeq = 0;
   const checklistSelection = { function: "", team: "", workstream: "" };
 
   const els = {};
@@ -1863,19 +1864,25 @@
       if (statusElement) statusElement.textContent = submission.relatedPtwFetchMessage;
       return;
     }
+    if (relatedPtwFetchStates.get(requestKey) === "loading") return;
     if (!force && relatedPtwFetchStates.has(requestKey)) return;
+    const mySeq = ++relatedPtwRequestSeq;
     relatedPtwFetchStates.set(requestKey, "loading");
     submission.relatedPtwFetchStatus = "loading";
-    submission.relatedPtwFetchMessage = `Loading latest ${activity} PTWs for ${indusId}...`;
+    submission.relatedPtwFetchMessage = `Connecting to Google Drive for ${indusId}...`;
     if (statusElement) statusElement.textContent = submission.relatedPtwFetchMessage;
     const refreshButton = els.checklistSections?.querySelector("[data-refresh-related-ptw]");
     if (refreshButton) refreshButton.disabled = true;
 
+    let shouldRenderFull = true;
     try {
-      const result = await fetchLatestPtwReportsWithRetry(indusId, activity, () => {
-        submission.relatedPtwFetchMessage = `PTW lookup did not respond. Retrying latest ${activity} PTWs...`;
-        if (statusElement) statusElement.textContent = submission.relatedPtwFetchMessage;
+      const result = await fetchLatestPtwReportsWithRetry(indusId, activity, (phaseMessage) => {
+        if (mySeq !== relatedPtwRequestSeq) return;
+        submission.relatedPtwFetchMessage = phaseMessage;
+        const liveStatus = els.checklistSections?.querySelector("[data-related-ptw-status]");
+        if (liveStatus) liveStatus.textContent = phaseMessage;
       });
+      if (mySeq !== relatedPtwRequestSeq) return;
       if (getSubmissionIndusId(submission).trim().toUpperCase() !== indusId) return;
       if (submission.relatedPtwManualOverride) {
         submission.relatedPtwFetchStatus = "manual";
@@ -1910,25 +1917,45 @@
       }
       submission.relatedPtwFetchedIndusId = indusId;
       if (uniqueReports.length) submission.relatedPtwManualOverride = false;
+      const skippedNote = result?.timedOut
+        ? " Drive responded slowly, so older PTWs were skipped."
+        : result?.skippedCount
+          ? ` ${result.skippedCount} PDF preview${result.skippedCount === 1 ? " was" : "s were"} not ready yet.`
+          : "";
       submission.relatedPtwFetchStatus = uniqueReports.length ? "loaded" : "empty";
       submission.relatedPtwFetchMessage = uniqueReports.length
-        ? `Loaded ${uniqueReports.length} unique ${activity} PTW${uniqueReports.length === 1 ? "" : "s"} from this Indus ID folder.`
+        ? `Loaded ${uniqueReports.length} unique ${activity} PTW${uniqueReports.length === 1 ? "" : "s"} from this Indus ID folder.${skippedNote}`
         : current.length
-          ? `No saved ${activity} PTWs were found on refresh. Existing captures were kept; enter a different PTW Number and replace a page if required.`
-          : `No saved ${activity} PTWs were found in this Indus ID folder. Enter a PTW Number and capture or upload the front page below.`;
+          ? `No saved ${activity} PTWs were found on refresh. Existing captures were kept; enter a different PTW Number and replace a page if required.${skippedNote}`
+          : `No saved ${activity} PTWs were found in this Indus ID folder.${skippedNote} Enter a PTW Number and capture or upload the front page below.`;
       if (changed) {
         markSubmissionDraft(submission);
         persistActiveSubmission(false);
       } else {
         saveState();
+        if (els.auditMeta?.contains(document.activeElement)) shouldRenderFull = false;
       }
     } catch (error) {
+      if (mySeq !== relatedPtwRequestSeq) return;
+      const cleanError = String(error?.message || "Drive lookup failed").replace(/\.+\s*$/, "");
       submission.relatedPtwFetchStatus = "error";
-      submission.relatedPtwFetchMessage = `Could not load PTWs: ${String(error?.message || "Drive lookup failed.")}. You can enter the PTW Number and capture or upload the front page below.`;
+      submission.relatedPtwFetchMessage = `Could not load PTWs: ${cleanError}. You can enter the PTW Number and capture or upload the front page below.`;
       saveState();
+      if (els.auditMeta?.contains(document.activeElement)) shouldRenderFull = false;
     } finally {
-      relatedPtwFetchStates.set(requestKey, "done");
-      if (submission.id === state.activeSubmissionId) renderFill();
+      if (mySeq === relatedPtwRequestSeq) {
+        relatedPtwFetchStates.set(requestKey, "done");
+        if (submission.id === state.activeSubmissionId) {
+          if (shouldRenderFull) {
+            renderFill();
+          } else {
+            const liveStatus = els.checklistSections?.querySelector("[data-related-ptw-status]");
+            if (liveStatus) liveStatus.textContent = submission.relatedPtwFetchMessage;
+            const liveRefresh = els.checklistSections?.querySelector("[data-refresh-related-ptw]");
+            if (liveRefresh) liveRefresh.disabled = false;
+          }
+        }
+      }
     }
   }
 
@@ -2906,22 +2933,27 @@
     });
   }
 
-  async function fetchLatestPtwReportsWithRetry(indusId, activity, onRetry) {
+  async function fetchLatestPtwReportsWithRetry(indusId, activity, onStatus) {
     let lastError;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        return await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity);
+        return await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity, onStatus);
       } catch (error) {
         lastError = error;
         if (attempt === 1) break;
-        onRetry?.();
+        const isBackendTimeout = error?.code === "LOOKUP_TIMEOUT";
+        onStatus?.(
+          isBackendTimeout
+            ? `Drive search was slow. Retrying latest ${activity} PTWs for ${indusId}...`
+            : `Connection did not respond. Retrying latest ${activity} PTWs for ${indusId}...`
+        );
         await new Promise((resolve) => window.setTimeout(resolve, 900));
       }
     }
     throw lastError || new Error("Drive lookup failed.");
   }
 
-  function fetchLatestPtwReportsThroughGoogleBridge(indusId, activity) {
+  function fetchLatestPtwReportsThroughGoogleBridge(indusId, activity, onStatus) {
     return new Promise((resolve, reject) => {
       if (!GOOGLE_APPS_SCRIPT_URL) {
         reject(new Error("The Drive lookup service is not configured."));
@@ -2937,11 +2969,22 @@
       const bridgeToken = uid("bridge");
       let bridgeWindow = null;
       let bridgeOrigin = "";
+      let finished = false;
       const initInterval = window.setInterval(sendBridgeInit, 250);
-      const timeout = window.setTimeout(() => finish(new Error("PTW Drive lookup timed out.")), 35000);
+      let lookupTimeout = null;
+      const handshakeTimeout = window.setTimeout(() => {
+        const error = new Error(
+          "Google Drive connection did not respond (verify you are signed in to Google in this browser and third-party cookies are allowed)"
+        );
+        error.code = "BRIDGE_TIMEOUT";
+        finish(error);
+      }, 22000);
       const finish = (error, result) => {
+        if (finished) return;
+        finished = true;
         window.clearInterval(initInterval);
-        window.clearTimeout(timeout);
+        window.clearTimeout(handshakeTimeout);
+        if (lookupTimeout) window.clearTimeout(lookupTimeout);
         window.removeEventListener("message", onMessage);
         iframe.remove();
         if (error) reject(error);
@@ -2954,6 +2997,14 @@
           if (bridgeWindow) return;
           bridgeWindow = event.source;
           bridgeOrigin = event.origin;
+          window.clearInterval(initInterval);
+          window.clearTimeout(handshakeTimeout);
+          onStatus?.(`Searching latest ${activity} PTWs for ${indusId}...`);
+          lookupTimeout = window.setTimeout(() => {
+            const error = new Error("PTW Drive lookup timed out while reading Drive files");
+            error.code = "LOOKUP_TIMEOUT";
+            finish(error);
+          }, 45000);
           bridgeWindow.postMessage({ type: "CHECKSHEET_FETCH_PTWS", token: bridgeToken, requestId, indusId, activity }, bridgeOrigin);
         } else if (event.source === bridgeWindow && event.origin === bridgeOrigin && event.data?.type === "CHECKSHEET_FETCH_PTWS_RESULT" && event.data.requestId === requestId) {
           if (!event.data.success) finish(new Error(event.data.error || "PTW Drive lookup failed."));
@@ -2961,6 +3012,7 @@
         }
       };
       function sendBridgeInit() {
+        if (bridgeWindow || finished) return;
         const queue = [iframe.contentWindow];
         const visited = new Set();
         while (queue.length && visited.size < 32) {

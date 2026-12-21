@@ -23,6 +23,10 @@ const PTW_CHECKLIST_NAMES = {
   Height: "Height Work Permit (For Group Working Only)",
   Electrical: "Electrical Work Permit"
 };
+const PTW_LOOKUP_BUDGET_MS = 22000;
+const PTW_MAX_CANDIDATES = 8;
+const PTW_CACHE_TTL_SECONDS = 120;
+const PTW_CACHE_MAX_BYTES = 90000;
 
 const AUDIT_TRACKER_HEADERS = [
   "Request ID", "Submitted At (EAT)", "Inspection Date", "Start Time", "End Time",
@@ -71,45 +75,102 @@ function doGet() {
 }
 
 function fetchLatestPtwReports(indusId, activity) {
+  const startedAt = Date.now();
   const normalizedId = String(indusId || "").trim().toUpperCase();
-  const checklistName = PTW_CHECKLIST_NAMES[String(activity || "")];
+  const activityKey = String(activity || "");
+  const checklistName = PTW_CHECKLIST_NAMES[activityKey];
   if (!/^(UG|ZM|NG)-\d{7}$/.test(normalizedId)) throw new Error("Enter a valid Indus ID before loading PTW records.");
   if (!checklistName) throw new Error("Unsupported PTW activity.");
+
+  const cacheKey = ptwCacheKey_(normalizedId, activityKey);
+  try {
+    const cachedRaw = CacheService.getScriptCache().get(cacheKey);
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw);
+      if (cached && Array.isArray(cached.reports)) return { ...cached, cached: true };
+    }
+  } catch (cacheReadError) {
+    console.warn(`PTW cache read skipped: ${cacheReadError.message || cacheReadError}`);
+  }
 
   const settings = getStorageSettings_();
   const spreadsheet = SpreadsheetApp.openById(settings.sheetId);
   const audit = spreadsheet.getSheetByName(CONFIG.auditTrackerName);
-  const register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
-  if (!audit || audit.getLastRow() < 2) return { indusId: normalizedId, activity, reports: [] };
-
-  const indusFolder = findExistingIndusFolder_(settings.folderId, normalizedId);
-  if (!indusFolder) return { indusId: normalizedId, activity, reports: [] };
+  if (!audit || audit.getLastRow() < 2) return { indusId: normalizedId, activity: activityKey, reports: [] };
 
   const ptwIndex = AUDIT_TRACKER_HEADERS.indexOf("PTW Number");
   const storageIndex = AUDIT_TRACKER_HEADERS.indexOf("Storage Status");
   const rows = audit.getRange(2, 1, audit.getLastRow() - 1, AUDIT_TRACKER_HEADERS.length).getValues();
+  const targetChecklistKey = checklistKey_(checklistName);
   const candidates = rows.map((row) => ({ row, submittedAt: dateValue_(row[1]) }))
     .filter(({ row }) => {
       if (String(row[10] || "").trim().toUpperCase() !== normalizedId) return false;
-      if (checklistKey_(row[12]) !== checklistKey_(checklistName)) return false;
+      if (checklistKey_(row[12]) !== targetChecklistKey) return false;
       if (String(row[storageIndex] || "").toLowerCase() === "archived") return false;
       return Boolean(normalizePtwNumber_(row[ptwIndex]));
     })
     .sort((left, right) => right.submittedAt - left.submittedAt);
 
+  if (!candidates.length) {
+    const emptyResult = { indusId: normalizedId, activity: activityKey, reports: [] };
+    writePtwCache_(cacheKey, emptyResult);
+    return emptyResult;
+  }
+
+  const indusFolder = findExistingIndusFolder_(settings.folderId, normalizedId);
+  if (!indusFolder) return { indusId: normalizedId, activity: activityKey, reports: [] };
+  const indusFolderId = indusFolder.getId();
+
+  let registerPdfIdMap = null;
+  const getRegisterPdfIdMap = () => {
+    if (registerPdfIdMap) return registerPdfIdMap;
+    registerPdfIdMap = new Map();
+    const register = spreadsheet.getSheetByName("Submissions") || spreadsheet.getSheets()[0];
+    if (!register || register.getLastRow() < 2) return registerPdfIdMap;
+    const regRows = register.getRange(2, 1, register.getLastRow() - 1, 11).getValues();
+    regRows.forEach((regRow) => {
+      const reqId = String(regRow[0] || "").trim();
+      const pdfId = String(regRow[10] || "").trim();
+      if (reqId && pdfId) registerPdfIdMap.set(reqId, pdfId);
+    });
+    return registerPdfIdMap;
+  };
+
   const seenNumbers = new Set();
   const reports = [];
-  candidates.forEach(({ row, submittedAt }) => {
-    if (reports.length >= 2) return;
+  let checkedCount = 0;
+  let skippedCount = 0;
+  let timedOut = false;
+
+  for (let index = 0; index < candidates.length; index += 1) {
+    if (reports.length >= 2) break;
+    if (checkedCount >= PTW_MAX_CANDIDATES || Date.now() - startedAt > PTW_LOOKUP_BUDGET_MS) {
+      timedOut = true;
+      break;
+    }
+    const { row, submittedAt } = candidates[index];
     const ptwNumber = normalizePtwNumber_(row[ptwIndex]);
-    if (seenNumbers.has(ptwNumber)) return;
-    const fileId = getStoredPdfId_(register, row);
-    if (!fileId) return;
+    if (!ptwNumber || seenNumbers.has(ptwNumber)) continue;
+
+    let fileId = extractDriveFileId_(row[20]);
+    if (!fileId) fileId = getRegisterPdfIdMap().get(String(row[0] || "").trim()) || "";
+    if (!fileId) {
+      skippedCount += 1;
+      continue;
+    }
+
+    checkedCount += 1;
     try {
       const file = DriveApp.getFileById(fileId);
-      if (file.isTrashed() || file.getMimeType() !== MimeType.PDF || !fileIsInFolder_(file, indusFolder.getId())) return;
-      const thumbnail = getPtwPdfThumbnailWithRetry_(file.getId());
-      if (!thumbnail) return;
+      if (file.isTrashed() || file.getMimeType() !== MimeType.PDF || !fileIsInFolder_(file, indusFolderId)) {
+        skippedCount += 1;
+        continue;
+      }
+      const thumbnail = getPtwPdfThumbnailWithRetry_(file);
+      if (!thumbnail) {
+        skippedCount += 1;
+        continue;
+      }
       seenNumbers.add(ptwNumber);
       reports.push({
         ptwNumber,
@@ -119,22 +180,66 @@ function fetchLatestPtwReports(indusId, activity) {
         previewBase64: Utilities.base64Encode(thumbnail.getBytes())
       });
     } catch (error) {
+      skippedCount += 1;
       console.warn(`Could not load PTW preview ${ptwNumber}: ${error.message || error}`);
     }
-  });
+  }
 
-  return { indusId: normalizedId, activity, reports };
+  const result = {
+    indusId: normalizedId,
+    activity: activityKey,
+    reports,
+    skippedCount,
+    timedOut
+  };
+  if (!timedOut) writePtwCache_(cacheKey, result);
+  return result;
 }
 
-function getPtwPdfThumbnailWithRetry_(fileId) {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+function extractDriveFileId_(urlValue) {
+  const url = String(urlValue || "");
+  const match = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return match ? match[1] : "";
+}
+
+function ptwCacheKey_(indusId, activity) {
+  return `ptw_v1_${String(indusId || "").trim().toUpperCase()}_${String(activity || "").trim()}`;
+}
+
+function writePtwCache_(cacheKey, value) {
+  try {
+    const encoded = JSON.stringify(value);
+    if (encoded.length <= PTW_CACHE_MAX_BYTES) {
+      CacheService.getScriptCache().put(cacheKey, encoded, PTW_CACHE_TTL_SECONDS);
+    }
+  } catch (cacheWriteError) {
+    console.warn(`PTW cache write skipped: ${cacheWriteError.message || cacheWriteError}`);
+  }
+}
+
+function invalidatePtwCache_(indusId, checklistName) {
+  try {
+    const key = checklistKey_(checklistName);
+    const cache = CacheService.getScriptCache();
+    Object.keys(PTW_CHECKLIST_NAMES).forEach((activity) => {
+      if (checklistKey_(PTW_CHECKLIST_NAMES[activity]) === key) {
+        cache.remove(ptwCacheKey_(indusId, activity));
+      }
+    });
+  } catch (cacheRemoveError) {
+    console.warn(`PTW cache invalidate skipped: ${cacheRemoveError.message || cacheRemoveError}`);
+  }
+}
+
+function getPtwPdfThumbnailWithRetry_(file) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const thumbnail = DriveApp.getFileById(fileId).getThumbnail();
+      const thumbnail = file.getThumbnail();
       if (thumbnail) return thumbnail;
     } catch (error) {
-      if (attempt === 2) throw error;
+      if (attempt === 1) throw error;
     }
-    if (attempt < 2) Utilities.sleep(400 * (attempt + 1));
+    if (attempt < 1) Utilities.sleep(250);
   }
   return null;
 }
@@ -192,6 +297,7 @@ function submitReport(request) {
 
     if (rowNumber && register.getRange(rowNumber, 10).getValue() === "Email sent") {
       if (!storage.preserveTracker) upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
+      invalidatePtwCache_(indusId, detail.checklistName);
       rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
       return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients, storageAction: storage.action, storageMessage: storageMessage_(storage.action) };
     }
@@ -201,6 +307,7 @@ function submitReport(request) {
     writeRegisterRow_(register, request, file, rowNumber, "Email queued");
     if (!rowNumber) rowNumber = register.getLastRow();
     if (!storage.preserveTracker) upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
+    invalidatePtwCache_(indusId, detail.checklistName);
     rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
 
     beginEmailAttempt_(register, rowNumber);
