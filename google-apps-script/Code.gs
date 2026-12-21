@@ -153,9 +153,18 @@ function fetchLatestPtwReports(indusId, activity) {
     return emptyResult;
   }
 
-  const indusFolder = findExistingIndusFolder_(settings.folderId, normalizedId);
-  if (!indusFolder) return { indusId: normalizedId, activity: activityKey, reports: [] };
-  const indusFolderId = indusFolder.getId();
+  const indusFolderIds = findExistingIndusFolderIds_(settings.folderId, normalizedId);
+  if (!indusFolderIds.length) {
+    return {
+      indusId: normalizedId,
+      activity: activityKey,
+      reports: [],
+      skippedCount: candidates.length,
+      timedOut: false,
+      skipReasons: [{ reason: "indus-folder-not-found", candidateCount: candidates.length }]
+    };
+  }
+  const allowedFolderSet = new Set(indusFolderIds);
 
   let registerPdfIdMap = null;
   const getRegisterPdfIdMap = () => {
@@ -174,6 +183,7 @@ function fetchLatestPtwReports(indusId, activity) {
 
   const seenNumbers = new Set();
   const reports = [];
+  const skipReasons = [];
   let checkedCount = 0;
   let skippedCount = 0;
   let timedOut = false;
@@ -192,19 +202,32 @@ function fetchLatestPtwReports(indusId, activity) {
     if (!fileId) fileId = getRegisterPdfIdMap().get(String(row[0] || "").trim()) || "";
     if (!fileId) {
       skippedCount += 1;
+      skipReasons.push({ ptwNumber, reason: "no-file-id" });
       continue;
     }
 
     checkedCount += 1;
     try {
       const file = DriveApp.getFileById(fileId);
-      if (file.isTrashed() || file.getMimeType() !== MimeType.PDF || !fileIsInFolder_(file, indusFolderId)) {
+      if (file.isTrashed()) {
         skippedCount += 1;
+        skipReasons.push({ ptwNumber, reason: "trashed" });
+        continue;
+      }
+      if (file.getMimeType() !== MimeType.PDF) {
+        skippedCount += 1;
+        skipReasons.push({ ptwNumber, reason: "not-pdf", mimeType: file.getMimeType() });
+        continue;
+      }
+      if (!fileIsInAllowedFolders_(file, allowedFolderSet)) {
+        skippedCount += 1;
+        skipReasons.push({ ptwNumber, reason: "wrong-folder" });
         continue;
       }
       const thumbnail = getPtwPdfThumbnailWithRetry_(file);
       if (!thumbnail) {
         skippedCount += 1;
+        skipReasons.push({ ptwNumber, reason: "no-thumbnail" });
         continue;
       }
       seenNumbers.add(ptwNumber);
@@ -217,6 +240,7 @@ function fetchLatestPtwReports(indusId, activity) {
       });
     } catch (error) {
       skippedCount += 1;
+      skipReasons.push({ ptwNumber, reason: "error", message: String(error.message || error).slice(0, 120) });
       console.warn(`Could not load PTW preview ${ptwNumber}: ${error.message || error}`);
     }
   }
@@ -226,7 +250,8 @@ function fetchLatestPtwReports(indusId, activity) {
     activity: activityKey,
     reports,
     skippedCount,
-    timedOut
+    timedOut,
+    skipReasons
   };
   if (!timedOut) writePtwCache_(cacheKey, result);
   return result;
@@ -286,6 +311,29 @@ function fileIsInFolder_(file, folderId) {
     if (parents.next().getId() === folderId) return true;
   }
   return false;
+}
+
+function fileIsInAllowedFolders_(file, allowedFolderSet) {
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    const parent = parents.next();
+    if (allowedFolderSet.has(parent.getId())) return true;
+  }
+  return false;
+}
+
+function findExistingIndusFolderIds_(rootFolderId, indusId) {
+  const territory = countryFromIndusId_(indusId) || "Others";
+  const root = DriveApp.getFolderById(rootFolderId);
+  const countryFolders = root.getFoldersByName(territory);
+  const ids = [];
+  while (countryFolders.hasNext()) {
+    const idFolders = countryFolders.next().getFoldersByName(indusId);
+    while (idFolders.hasNext()) {
+      ids.push(idFolders.next().getId());
+    }
+  }
+  return ids;
 }
 
 function submitReport(request) {

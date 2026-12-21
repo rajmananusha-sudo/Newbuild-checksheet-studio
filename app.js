@@ -1918,11 +1918,22 @@
       }
       submission.relatedPtwFetchedIndusId = indusId;
       if (uniqueReports.length) submission.relatedPtwManualOverride = false;
-      const skippedNote = result?.timedOut
-        ? " Drive responded slowly, so older PTWs were skipped."
-        : result?.skippedCount
-          ? ` ${result.skippedCount} PDF preview${result.skippedCount === 1 ? " was" : "s were"} not ready yet.`
-          : "";
+      const skipReasonCounts = Array.isArray(result?.skipReasons)
+        ? result.skipReasons.reduce((acc, item) => {
+            const key = String(item?.reason || "unknown");
+            acc[key] = (acc[key] || 0) + 1;
+            return acc;
+          }, {})
+        : {};
+      const skippedSummary = (() => {
+        if (result?.timedOut) return " Drive responded slowly, so older PTWs were skipped.";
+        if (!result?.skippedCount) return "";
+        if (skipReasonCounts["no-thumbnail"] && !skipReasonCounts["wrong-folder"] && !skipReasonCounts["no-file-id"]) {
+          return ` Found ${result.skippedCount} PDF${result.skippedCount === 1 ? "" : "s"}, but Google Drive has not generated front-page preview${result.skippedCount === 1 ? "" : "s"} yet.`;
+        }
+        return ` ${result.skippedCount} PDF preview${result.skippedCount === 1 ? " was" : "s were"} unavailable in Drive.`;
+      })();
+      const skippedNote = skippedSummary;
       submission.relatedPtwFetchStatus = uniqueReports.length ? "loaded" : "empty";
       submission.relatedPtwFetchMessage = uniqueReports.length
         ? `Loaded ${uniqueReports.length} unique ${activity} PTW${uniqueReports.length === 1 ? "" : "s"} from this Indus ID folder.${skippedNote}`
@@ -2946,6 +2957,7 @@
     url.searchParams.set("indusId", indusId);
     url.searchParams.set("activity", activity);
     url.searchParams.set("key", PTW_API_KEY);
+    url.searchParams.set("_t", String(Date.now()));
 
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     const timeoutId = controller
@@ -2956,7 +2968,6 @@
       const response = await fetch(url.toString(), {
         method: "GET",
         redirect: "follow",
-        cache: "no-store",
         signal: controller ? controller.signal : undefined
       });
       const contentType = String(response.headers.get("content-type") || "").toLowerCase();
@@ -3011,11 +3022,16 @@
         }
       }
     }
+    if (lastError) console.warn("Direct PTW fetch failed, falling back to bridge:", lastError);
     try {
       onStatus?.(`Connecting via Google Drive bridge for ${indusId}...`);
       return await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity, onStatus);
     } catch (bridgeError) {
-      throw lastError?.code === "LOOKUP_TIMEOUT" ? lastError : bridgeError;
+      if (lastError?.code === "LOOKUP_TIMEOUT") throw lastError;
+      if (lastError?.message) {
+        throw new Error(`${String(lastError.message).replace(/\.+\s*$/, "")} (bridge fallback also failed: ${String(bridgeError?.message || "no response").replace(/\.+\s*$/, "")})`);
+      }
+      throw bridgeError;
     }
   }
 
