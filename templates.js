@@ -1,7 +1,7 @@
 window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-c2-civil-stage-audit-r1",
-    "name": "Civil Installation (C-2) Stage Audit Check Sheet",
+    "name": "Simple Foundation casting C2 Checksheet",
     "revision": "Embedded",
     "source": "C1 & C2 Civil Check Sheet-A R1.xlsx",
     "siteFields": [
@@ -1663,7 +1663,7 @@ window.CHECKSHEET_TEMPLATES = [
   },
   {
     "id": "tpl-li-ion-bb-acceptance-checklist",
-    "name": "Li-ion Acceptance Checksheet",
+    "name": "Li-ion BB Checksheet",
     "revision": "Embedded",
     "source": "Li-ion BB Acceptance Checklist.xlsx",
     "siteFields": [
@@ -3089,18 +3089,8 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "text"
       },
       {
-        "id": "district_area",
-        "label": "District / Area",
-        "type": "text"
-      },
-      {
         "id": "site_type",
         "label": "Site Type",
-        "type": "text"
-      },
-      {
-        "id": "tower_type",
-        "label": "Tower Type",
         "type": "text"
       },
       {
@@ -3141,26 +3131,8 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "time"
       },
       {
-        "id": "t-1-stage",
-        "label": "T-1 Stage",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "site-details",
-        "label": "Site Details",
-        "type": "text",
-        "required": false
-      },
-      {
         "id": "site-id-name",
         "label": "Site ID / Name",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "tower-height",
-        "label": "Tower Height",
         "type": "text",
         "required": false
       }

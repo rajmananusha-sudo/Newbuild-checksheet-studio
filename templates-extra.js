@@ -585,7 +585,7 @@
     {
       id: "tpl-ptw-electrical",
       name: "Electrical Work Permit",
-      schemaVersion: 5,
+      schemaVersion: 6,
       revision: "Source form ITL/Corp/ESH/F/00/EWP",
       source: "PTW ELECTRICAL.pdf",
       siteFieldsMode: "exact",
@@ -593,6 +593,8 @@
       siteFieldsHeading: "Section 1: To be filled by Partner Permit Raiser",
       siteFields: makePtwSiteFields([
         { id: "permit_date", label: "Date", type: "date" },
+        { id: "site_supervisor_name", label: "Site Supervisor Name", type: "text" },
+        { id: "site_supervisor_contact", label: "Site Supervisor Contact Number", type: "tel" },
         { id: "permit_raiser_name", label: "Name of Permit Raiser", type: "text" },
         { id: "contact_number", label: "Contact No.", type: "tel" },
         { id: "company_category", label: "Company Type", type: "select", options: ["OME", "SME", "TSP", "Other"] },
@@ -700,7 +702,7 @@
     {
       id: "tpl-ptw-excavation",
       name: "Excavation, Piling & Other Below Ground Level Work Permit",
-      schemaVersion: 3,
+      schemaVersion: 4,
       revision: "Release Date 12-6-19",
       source: "PTW New Excavation.pdf - ITL / Corp / ESH / F / 00 / HWP",
       siteFieldsMode: "exact",
@@ -709,6 +711,8 @@
       siteFields: makePtwSiteFields([
         { id: "work_location", label: "Site Name", type: "text" },
         { id: "permit_date", label: "Date", type: "date" },
+        { id: "site_supervisor_name", label: "Site Supervisor Name", type: "text" },
+        { id: "site_supervisor_contact", label: "Site Supervisor Contact Number", type: "tel" },
         { id: "esh_representative_name", label: "ESH Representative Name", type: "text" },
         { id: "contact_number", label: "Contact No.", type: "tel" },
         {

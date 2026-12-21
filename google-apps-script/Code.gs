@@ -44,13 +44,13 @@ const INDUS_TRACKER_HEADERS = [
 ];
 
 const DEFAULT_CHECKLIST_CATALOG = [
-  "Civil Installation (C-2) Stage Audit Check Sheet",
+  "Simple Foundation casting C2 Checksheet",
   "DG / OD Installation (C-3) Stage Audit Check Sheet",
   "Boundary wall/Fencing C4 stage Acceptance Checksheet",
   "Diesel Generator Acceptance Checksheet",
   "Electrical and Earthing Acceptance Checksheet",
   "Site Inventory Report",
-  "Li-ion Acceptance Checksheet",
+  "Li-ion BB Checksheet",
   "Roof Top Pole site Acceptance Checksheet",
   "Site Electrification Acceptance Checksheet",
   "SMPS Acceptance Check Sheet",

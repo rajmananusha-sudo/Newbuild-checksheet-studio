@@ -29,7 +29,8 @@
   const TEMPLATE_FIELD_OMISSIONS = {
     "tpl-rfai-checklist": ["audit_start_time", "audit_end_time"],
     "tpl-rfai-document-checklist": ["audit_start_time", "audit_end_time", "audit_engineer"],
-    "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time"]
+    "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time"],
+    "tpl-tower-check-sheet-a-r1-1": ["district_area", "tower_type", "t-1-stage", "site-details", "tower-height"]
   };
   const UPDATED_CONCRETE_GRADE_CRITERIA =
     "Mix Grade M20 (20 MPA); Ratio 1:1.5:3.\nMix Grade M25 (25MPA); Ratio 1:1:2";
@@ -181,7 +182,7 @@
 
   const defaultTemplate = {
     id: "tpl-c2-civil-stage-audit-r1",
-    name: "Civil Installation (C-2) Stage Audit Check Sheet",
+    name: "Simple Foundation casting C2 Checksheet",
     revision: "R1",
     source: "C1 & C2 Civil Check Sheet-A R1.xlsx",
     siteFields: [
