@@ -27,6 +27,7 @@ const PTW_LOOKUP_BUDGET_MS = 22000;
 const PTW_MAX_CANDIDATES = 8;
 const PTW_CACHE_TTL_SECONDS = 120;
 const PTW_CACHE_MAX_BYTES = 90000;
+const PTW_API_KEY_DEFAULT = "ia_ptw_e966845065edf927e2f43a60df5a6155";
 
 const AUDIT_TRACKER_HEADERS = [
   "Request ID", "Submitted At (EAT)", "Inspection Date", "Start Time", "End Time",
@@ -68,10 +69,45 @@ const DEFAULT_CHECKLIST_CATALOG = [
   "Airtel HOTO Checklist"
 ];
 
-function doGet() {
+function doGet(e) {
+  const params = e && e.parameter ? e.parameter : {};
+  if (String(params.action || "") === "ptws") {
+    return handlePtwLookupJson_(params);
+  }
   return HtmlService.createHtmlOutputFromFile("Bridge")
     .setTitle("Checksheet submission bridge")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function handlePtwLookupJson_(params) {
+  try {
+    if (!isValidPtwApiKey_(params.key)) {
+      return jsonResponse_({ success: false, error: "Unauthorized PTW lookup request." });
+    }
+    const result = fetchLatestPtwReports(params.indusId, params.activity);
+    return jsonResponse_({ success: true, result });
+  } catch (error) {
+    return jsonResponse_({
+      success: false,
+      error: String(error && error.message ? error.message : error || "PTW records could not be loaded.")
+    });
+  }
+}
+
+function isValidPtwApiKey_(provided) {
+  const expected = String(PropertiesService.getScriptProperties().getProperty("PTW_API_KEY") || PTW_API_KEY_DEFAULT || "").trim();
+  const actual = String(provided || "").trim();
+  if (!expected || actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let index = 0; index < expected.length; index += 1) {
+    diff |= expected.charCodeAt(index) ^ actual.charCodeAt(index);
+  }
+  return diff === 0;
+}
+
+function jsonResponse_(payload) {
+  return ContentService.createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function fetchLatestPtwReports(indusId, activity) {

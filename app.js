@@ -1,6 +1,7 @@
 (function () {
   const STORAGE_KEY = "civil-checksheet-studio-v1";
   const GOOGLE_APPS_SCRIPT_URL = String(window.CHECKSHEET_BACKEND_URL || "").trim();
+  const PTW_API_KEY = String(window.CHECKSHEET_PTW_API_KEY || "").trim();
   const PHOTO_DB_NAME = "civil-checksheet-photo-store";
   const PHOTO_DB_VERSION = 1;
   const PHOTO_STORE_NAME = "photos";
@@ -2933,24 +2934,89 @@
     });
   }
 
+  async function fetchLatestPtwReportsDirect(indusId, activity, onStatus) {
+    if (!GOOGLE_APPS_SCRIPT_URL || !PTW_API_KEY) {
+      const error = new Error("Direct PTW lookup is not configured.");
+      error.code = "FETCH_UNAVAILABLE";
+      throw error;
+    }
+    onStatus?.(`Searching latest ${activity} PTWs for ${indusId}...`);
+    const url = new URL(GOOGLE_APPS_SCRIPT_URL);
+    url.searchParams.set("action", "ptws");
+    url.searchParams.set("indusId", indusId);
+    url.searchParams.set("activity", activity);
+    url.searchParams.set("key", PTW_API_KEY);
+
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timeoutId = controller
+      ? window.setTimeout(() => controller.abort(), 32000)
+      : null;
+
+    try {
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        redirect: "follow",
+        cache: "no-store",
+        signal: controller ? controller.signal : undefined
+      });
+      const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+      const text = await response.text();
+      if (!response.ok || (!contentType.includes("json") && /^\s*</.test(text))) {
+        const error = new Error("Direct PTW lookup endpoint returned an unexpected response.");
+        error.code = "FETCH_UNAVAILABLE";
+        throw error;
+      }
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        const error = new Error("Direct PTW lookup endpoint returned invalid data.");
+        error.code = "FETCH_UNAVAILABLE";
+        throw error;
+      }
+      if (!data || data.success !== true) {
+        const error = new Error(data?.error || "PTW Drive lookup failed.");
+        error.code = "API_ERROR";
+        throw error;
+      }
+      return data.result;
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        const timeoutError = new Error("PTW Drive lookup timed out while reading Drive files");
+        timeoutError.code = "LOOKUP_TIMEOUT";
+        throw timeoutError;
+      }
+      if (error?.code === "API_ERROR" || error?.code === "FETCH_UNAVAILABLE") throw error;
+      const unavailableError = new Error(error?.message || "Network request could not reach Google Drive.");
+      unavailableError.code = "FETCH_UNAVAILABLE";
+      throw unavailableError;
+    } finally {
+      if (timeoutId) window.clearTimeout(timeoutId);
+    }
+  }
+
   async function fetchLatestPtwReportsWithRetry(indusId, activity, onStatus) {
     let lastError;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        return await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity, onStatus);
-      } catch (error) {
-        lastError = error;
-        if (attempt === 1) break;
-        const isBackendTimeout = error?.code === "LOOKUP_TIMEOUT";
-        onStatus?.(
-          isBackendTimeout
-            ? `Drive search was slow. Retrying latest ${activity} PTWs for ${indusId}...`
-            : `Connection did not respond. Retrying latest ${activity} PTWs for ${indusId}...`
-        );
-        await new Promise((resolve) => window.setTimeout(resolve, 900));
+    if (GOOGLE_APPS_SCRIPT_URL && PTW_API_KEY) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          return await fetchLatestPtwReportsDirect(indusId, activity, onStatus);
+        } catch (error) {
+          lastError = error;
+          if (error?.code === "API_ERROR") throw error;
+          if (error?.code === "FETCH_UNAVAILABLE") break;
+          if (attempt === 1) throw error;
+          onStatus?.(`Drive search was slow. Retrying latest ${activity} PTWs for ${indusId}...`);
+          await new Promise((resolve) => window.setTimeout(resolve, 800));
+        }
       }
     }
-    throw lastError || new Error("Drive lookup failed.");
+    try {
+      onStatus?.(`Connecting via Google Drive bridge for ${indusId}...`);
+      return await fetchLatestPtwReportsThroughGoogleBridge(indusId, activity, onStatus);
+    } catch (bridgeError) {
+      throw lastError?.code === "LOOKUP_TIMEOUT" ? lastError : bridgeError;
+    }
   }
 
   function fetchLatestPtwReportsThroughGoogleBridge(indusId, activity, onStatus) {
