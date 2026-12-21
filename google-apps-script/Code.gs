@@ -181,6 +181,49 @@ function fetchLatestPtwReports(indusId, activity) {
     return registerPdfIdMap;
   };
 
+  let folderPdfIndex = null;
+  const getFolderPdfIndex = () => {
+    if (folderPdfIndex) return folderPdfIndex;
+    folderPdfIndex = [];
+    indusFolderIds.forEach((folderId) => {
+      try {
+        const folder = DriveApp.getFolderById(folderId);
+        const files = folder.getFilesByType(MimeType.PDF);
+        while (files.hasNext()) {
+          const candidateFile = files.next();
+          if (candidateFile.isTrashed()) continue;
+          const fileName = candidateFile.getName();
+          folderPdfIndex.push({
+            file: candidateFile,
+            name: fileName,
+            normName: normalizeFilenameKey_(fileName),
+            updatedMs: candidateFile.getLastUpdated().getTime()
+          });
+        }
+      } catch (folderError) {
+        console.warn(`Could not list PDFs in folder ${folderId}: ${folderError.message || folderError}`);
+      }
+    });
+    folderPdfIndex.sort((left, right) => right.updatedMs - left.updatedMs);
+    return folderPdfIndex;
+  };
+
+  const findActiveReplacementPdf = (ptwNumber, trackerFileName) => {
+    const index = getFolderPdfIndex();
+    if (!index.length) return null;
+    const ptwToken = ptwFilenameToken_(ptwNumber);
+    const exactTrackerName = String(trackerFileName || "").trim().toLowerCase();
+    if (exactTrackerName) {
+      const exactMatch = index.find((entry) => entry.name.toLowerCase() === exactTrackerName);
+      if (exactMatch) return exactMatch;
+    }
+    if (ptwToken) {
+      const tokenMatch = index.find((entry) => entry.normName.includes(ptwToken));
+      if (tokenMatch) return tokenMatch;
+    }
+    return null;
+  };
+
   const seenNumbers = new Set();
   const reports = [];
   const skipReasons = [];
@@ -196,34 +239,49 @@ function fetchLatestPtwReports(indusId, activity) {
     }
     const { row, submittedAt } = candidates[index];
     const ptwNumber = normalizePtwNumber_(row[ptwIndex]);
+    const trackerFileName = String(row[19] || "").trim();
     if (!ptwNumber || seenNumbers.has(ptwNumber)) continue;
 
+    let file = null;
+    let effectiveSubmittedAt = submittedAt;
     let fileId = extractDriveFileId_(row[20]);
     if (!fileId) fileId = getRegisterPdfIdMap().get(String(row[0] || "").trim()) || "";
-    if (!fileId) {
-      skippedCount += 1;
-      skipReasons.push({ ptwNumber, reason: "no-file-id" });
-      continue;
-    }
 
     checkedCount += 1;
+    let initialSkipReason = fileId ? "" : "no-file-id";
+    if (fileId) {
+      try {
+        const candidateFile = DriveApp.getFileById(fileId);
+        if (candidateFile.isTrashed()) {
+          initialSkipReason = "trashed";
+        } else if (candidateFile.getMimeType() !== MimeType.PDF) {
+          initialSkipReason = "not-pdf";
+        } else if (!fileIsInAllowedFolders_(candidateFile, allowedFolderSet)) {
+          initialSkipReason = "wrong-folder";
+        } else {
+          file = candidateFile;
+        }
+      } catch (lookupError) {
+        initialSkipReason = "error";
+        console.warn(`Could not open stored PTW ${ptwNumber}: ${lookupError.message || lookupError}`);
+      }
+    }
+
+    // PTW Automation replaces updated PDFs by trashing the prior copy and uploading
+    // a fresh PDF with the same filename/PTW token into the same Indus ID folder.
+    if (!file) {
+      const replacement = findActiveReplacementPdf(ptwNumber, trackerFileName);
+      if (replacement) {
+        file = replacement.file;
+        effectiveSubmittedAt = replacement.updatedMs || submittedAt;
+      } else {
+        skippedCount += 1;
+        skipReasons.push({ ptwNumber, reason: initialSkipReason || "missing" });
+        continue;
+      }
+    }
+
     try {
-      const file = DriveApp.getFileById(fileId);
-      if (file.isTrashed()) {
-        skippedCount += 1;
-        skipReasons.push({ ptwNumber, reason: "trashed" });
-        continue;
-      }
-      if (file.getMimeType() !== MimeType.PDF) {
-        skippedCount += 1;
-        skipReasons.push({ ptwNumber, reason: "not-pdf", mimeType: file.getMimeType() });
-        continue;
-      }
-      if (!fileIsInAllowedFolders_(file, allowedFolderSet)) {
-        skippedCount += 1;
-        skipReasons.push({ ptwNumber, reason: "wrong-folder" });
-        continue;
-      }
       const thumbnail = getPtwPdfThumbnailWithRetry_(file);
       if (!thumbnail) {
         skippedCount += 1;
@@ -234,7 +292,7 @@ function fetchLatestPtwReports(indusId, activity) {
       reports.push({
         ptwNumber,
         fileName: file.getName(),
-        submittedAt: submittedAt ? new Date(submittedAt).toISOString() : "",
+        submittedAt: effectiveSubmittedAt ? new Date(effectiveSubmittedAt).toISOString() : "",
         previewMimeType: thumbnail.getContentType() || "image/jpeg",
         previewBase64: Utilities.base64Encode(thumbnail.getBytes())
       });
@@ -265,6 +323,14 @@ function extractDriveFileId_(urlValue) {
 
 function ptwCacheKey_(indusId, activity) {
   return `ptw_v1_${String(indusId || "").trim().toUpperCase()}_${String(activity || "").trim()}`;
+}
+
+function normalizeFilenameKey_(name) {
+  return String(name || "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+function ptwFilenameToken_(ptwNumber) {
+  return normalizePtwNumber_(ptwNumber).replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
 function writePtwCache_(cacheKey, value) {
