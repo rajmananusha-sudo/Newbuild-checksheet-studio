@@ -1,17 +1,17 @@
-const CACHE_NAME = "indus-africa-checksheets-v66";
+const CACHE_NAME = "indus-africa-checksheets-v67";
 const APP_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261222-smps-sps-v66",
-  "./templates.js?v=20261222-smps-sps-v66",
-  "./templates-extra.js?v=20261222-smps-sps-v66",
-  "./templates-hoto.js?v=20261222-smps-sps-v66",
-  "./backend-config.js?v=20261222-smps-sps-v66",
-  "./app.js?v=20261222-smps-sps-v66",
+  "./styles.css?v=20261222-rfai-inv-sps-v67",
+  "./templates.js?v=20261222-rfai-inv-sps-v67",
+  "./templates-extra.js?v=20261222-rfai-inv-sps-v67",
+  "./templates-hoto.js?v=20261222-rfai-inv-sps-v67",
+  "./backend-config.js?v=20261222-rfai-inv-sps-v67",
+  "./app.js?v=20261222-rfai-inv-sps-v67",
   "./vendor/html2pdf.bundle.min.js?v=0.14.0",
   "./manifest.webmanifest",
   "./icon.svg",
-  "./icon.svg?v=20261222-smps-sps-v66"
+  "./icon.svg?v=20261222-rfai-inv-sps-v67"
 ];
 
 self.addEventListener("install", (event) => {

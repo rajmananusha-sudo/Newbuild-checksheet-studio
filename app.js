@@ -40,9 +40,10 @@
     "tpl-ptw-excavation": 1
   };
   const TEMPLATE_FIELD_OMISSIONS = {
-    "tpl-rfai-checklist": ["audit_start_time", "audit_end_time"],
-    "tpl-rfai-document-checklist": ["audit_start_time", "audit_end_time", "audit_engineer"],
-    "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time"],
+    "tpl-rfai-checklist": ["audit_start_time", "audit_end_time", "tower_type"],
+    "tpl-rfai-document-checklist": ["audit_start_time", "audit_end_time", "audit_engineer", "tower_type"],
+    "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time", "tower_type"],
+    "tpl-inventory-list": ["tower_type", "audit_start_time", "audit_end_time", "site-address", "deployment-vendor"],
     "tpl-tower-check-sheet-a-r1-1": ["district_area", "tower_type", "t-1-stage", "site-details", "tower-height"],
     "tpl-c2-civil-stage-audit-r1": ["tower_type", "tower-height"],
     "tpl-c3-civil-check-sheet-a-r1": ["tower_type", "tower-height"],

@@ -2,8 +2,7 @@
   const rfaiStatuses = ["Pending", "OK", "Not OK", "Partial OK", "N/A"];
   const fields = [
     { id: "opco_id", label: "Opco ID", type: "text" },
-    { id: "installation_environment", label: "Installation Environment", type: "select", options: ["Indoor", "Outdoor"] },
-    { id: "tower_type", label: "Tower Type", type: "select", options: ["GBT", "GBM", "RTT", "RTP"] }
+    { id: "installation_environment", label: "Installation Environment", type: "select", options: ["Indoor", "Outdoor"] }
   ];
   const makeItems = (rows, inputLabel, statusOptions) =>
     rows.map(([id, item, criteria]) => ({

@@ -1412,6 +1412,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-inventory-list",
     "name": "Site Inventory Report",
+    "schemaVersion": 2,
     "revision": "Embedded",
     "source": "Inventory List.xlsx",
     "siteFields": [
@@ -1442,11 +1443,6 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "text"
       },
       {
-        "id": "tower_type",
-        "label": "Tower Type",
-        "type": "text"
-      },
-      {
         "id": "solution_type",
         "label": "Solution Type",
         "type": "text"
@@ -1474,16 +1470,6 @@ window.CHECKSHEET_TEMPLATES = [
         "required": true
       },
       {
-        "id": "audit_start_time",
-        "label": "Audit Start Time",
-        "type": "time"
-      },
-      {
-        "id": "audit_end_time",
-        "label": "Audit End Time",
-        "type": "time"
-      },
-      {
         "id": "indus-site-id",
         "label": "Indus Site ID",
         "type": "text",
@@ -1498,18 +1484,6 @@ window.CHECKSHEET_TEMPLATES = [
       {
         "id": "opco-name",
         "label": "Opco Name",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "site-address",
-        "label": "Site Address",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "deployment-vendor",
-        "label": "Deployment Vendor",
         "type": "text",
         "required": false
       }
@@ -2804,8 +2778,8 @@ window.CHECKSHEET_TEMPLATES = [
   },
   {
     "id": "tpl-sps-ats-acceptance-checksheet",
-    "name": "SPS/ATS Acceptance Checksheet",
-    "schemaVersion": 2,
+    "name": "SPS/ATS/DG AMF Panel Checksheet",
+    "schemaVersion": 3,
     "revision": "Embedded",
     "source": "SPS ATS Acceptance Checksheet.xlsx",
     "siteFields": [

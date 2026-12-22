@@ -55,7 +55,7 @@ const DEFAULT_CHECKLIST_CATALOG = [
   "Site Electrification Acceptance Checksheet",
   "SMPS Acceptance Check Sheet",
   "Solar string and MPPT Acceptance Checksheet",
-  "SPS/ATS Acceptance Checksheet",
+  "SPS/ATS/DG AMF Panel Checksheet",
   "T-1 Stage: Tower Installation Audit Report",
   "RFAI Checklist",
   "RFAI Document Checklist",
