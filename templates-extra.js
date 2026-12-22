@@ -140,24 +140,27 @@
     {
       id: "tpl-rfai-snags-checklist",
       name: "RFAI Snags Checklist",
+      schemaVersion: 2,
+      snagListMode: true,
       revision: "Embedded",
       source: "-1Checklist.xlsx - Snags Checklist",
       photoLimit: 1,
-      siteFields: [...fields, { id: "partner_supervisor", label: "Partner Supervisor Name", type: "text" }],
+      siteFields: [{ id: "partner_supervisor", label: "Partner Supervisor Name", type: "text" }],
       sections: [
         {
           id: "snag-register",
           title: "Snag Register",
-          description: "Enter each snag and its location in the description field. Mark unused rows N/A. Keep status Pending until rectified, then mark OK.",
+          description: "List each snag point, set Status to Rectified or Pending, and add any remarks.",
           items: makeItems(
             Array.from({ length: 15 }, (_, index) => [
               String(index + 1),
               `Snag ${index + 1}`,
-              "Write the snag description and exact location in the field below. Use N/A for unused rows."
+              ""
             ]),
-            "Rectification / Closure Remarks"
+            "Remarks",
+            ["Pending", "Rectified"]
           )
-          .map((item) => ({ ...item, descriptionLabel: "Snag Description" }))
+          .map((item) => ({ ...item, descriptionLabel: "Snag Point / Description" }))
         }
       ],
       photoRequirements: [

@@ -1583,6 +1583,22 @@ button svg,
   .print-checkpoint-table th:nth-child(3) { width: 13%; }
   .print-checkpoint-table th:nth-child(4) { width: 37%; }
 
+  .print-snag-table th:nth-child(1) { width: 7%; }
+  .print-snag-table th:nth-child(2) { width: 47%; }
+  .print-snag-table th:nth-child(3) { width: 14%; }
+  .print-snag-table th:nth-child(4) { width: 32%; }
+
+  .print-snag-table th,
+  .print-snag-table td {
+    padding: 4px 6px;
+    border: 1px solid #64748b;
+  }
+
+  .print-snag-table th {
+    background: #eef2f7;
+    font-weight: 700;
+  }
+
   .print-recorded-table th:nth-child(1) { width: 6%; }
   .print-recorded-table th:nth-child(2) { width: 36%; }
   .print-recorded-table th:nth-child(3) { width: 12%; }

@@ -2143,7 +2143,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-site-electrification-acceptance-checksheet",
     "name": "Site Electrification Acceptance Checksheet",
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "revision": "Embedded",
     "source": "Site Electrification Acceptance Checksheet.xlsx",
     "siteFields": [
@@ -2209,12 +2209,6 @@ window.CHECKSHEET_TEMPLATES = [
         "id": "country-circle",
         "label": "Country/Circle",
         "type": "text",
-        "required": false
-      },
-      {
-        "id": "date-of-completion",
-        "label": "Date of Completion",
-        "type": "date",
         "required": false
       }
     ],

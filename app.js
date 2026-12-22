@@ -42,9 +42,9 @@
   const TEMPLATE_FIELD_OMISSIONS = {
     "tpl-rfai-checklist": ["audit_start_time", "audit_end_time", "tower_type"],
     "tpl-rfai-document-checklist": ["audit_start_time", "audit_end_time", "audit_engineer", "tower_type"],
-    "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time", "tower_type"],
+    "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time", "tower_type", "opco_id", "installation_environment"],
     "tpl-inventory-list": ["tower_type", "audit_start_time", "audit_end_time", "site-address", "deployment-vendor"],
-    "tpl-site-electrification-acceptance-checksheet": ["tower_type","district_area","district","ormer-and-its-ratings-as-per-approved-plan-boq","no-of-poles-used-for-cable-routing","ht-conductor-or-cable-type-and-size","cable-from-transformer-lt-line-to-meter"],
+    "tpl-site-electrification-acceptance-checksheet": ["tower_type","district_area","district","date-of-completion","ormer-and-its-ratings-as-per-approved-plan-boq","no-of-poles-used-for-cable-routing","ht-conductor-or-cable-type-and-size","cable-from-transformer-lt-line-to-meter"],
     "tpl-tower-check-sheet-a-r1-1": ["district_area", "tower_type", "t-1-stage", "site-details", "tower-height"],
     "tpl-c2-civil-stage-audit-r1": ["tower_type", "tower-height"],
     "tpl-c3-civil-check-sheet-a-r1": ["tower_type", "tower-height"],
@@ -3762,6 +3762,40 @@
             </section>
           `;
         }
+        if (template.snagListMode || template.id === "tpl-rfai-snags-checklist") {
+          const snagItems = section.items.filter((item) => {
+            const response = getItemResponse(submission, item.id);
+            return Boolean(
+              String(response.description || "").trim() ||
+              String(response.remarks || "").trim() ||
+              response.status === "Rectified"
+            );
+          });
+          const snagRows = snagItems.length
+            ? snagItems.map((item, idx) => {
+                const response = getItemResponse(submission, item.id);
+                return `
+                  <tr>
+                    <td>${idx + 1}</td>
+                    <td>${escapeHtml(response.description || item.item)}</td>
+                    <td>${escapeHtml(response.status || "Pending")}</td>
+                    <td>${escapeHtml(response.remarks || "-")}</td>
+                  </tr>
+                `;
+              }).join("")
+            : `<tr><td colspan="4">No snags recorded.</td></tr>`;
+          return `
+            <section class="print-section">
+              <h2>${escapeHtml(section.title)}</h2>
+              <table class="print-table print-snag-table">
+                <thead>
+                  <tr><th>S. No.</th><th>Snag Point</th><th>Status</th><th>Remarks</th></tr>
+                </thead>
+                <tbody>${snagRows}</tbody>
+              </table>
+            </section>
+          `;
+        }
         const rows = section.items
           .map((item) => {
             const response = getItemResponse(submission, item.id);
@@ -3939,6 +3973,7 @@
     const statusClasses = {
       OK: "status-ok",
       Pass: "status-ok",
+      Rectified: "status-ok",
       "Not OK": "status-not-ok",
       Defect: "status-not-ok",
       Fail: "status-not-ok",
