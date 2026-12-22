@@ -365,7 +365,8 @@ window.CHECKSHEET_TEMPLATES = [
   },
   {
     "id": "tpl-c3-civil-check-sheet-a-r1",
-    "name": "DG / OD Installation (C-3) Stage Audit Check Sheet",
+    "name": "C-3 Checksheet (Earthing and DG/BTS pad)",
+    "schemaVersion": 2,
     "revision": "Embedded",
     "source": "C3 Civil Check Sheet-A R1.xlsx",
     "siteFields": [
@@ -393,11 +394,6 @@ window.CHECKSHEET_TEMPLATES = [
       {
         "id": "site_type",
         "label": "Site Type",
-        "type": "text"
-      },
-      {
-        "id": "tower_type",
-        "label": "Tower Type",
         "type": "text"
       },
       {
@@ -440,12 +436,6 @@ window.CHECKSHEET_TEMPLATES = [
       {
         "id": "site-id-name",
         "label": "Site ID / Name",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "tower-height",
-        "label": "Tower Height",
         "type": "text",
         "required": false
       },

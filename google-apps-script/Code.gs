@@ -45,7 +45,7 @@ const INDUS_TRACKER_HEADERS = [
 
 const DEFAULT_CHECKLIST_CATALOG = [
   "Foundation casting C2 Checksheet",
-  "DG / OD Installation (C-3) Stage Audit Check Sheet",
+  "C-3 Checksheet (Earthing and DG/BTS pad)",
   "Boundary wall/Fencing C4 stage Acceptance Checksheet",
   "Diesel Generator Acceptance Checksheet",
   "Electrical and Earthing Acceptance Checksheet",
