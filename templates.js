@@ -2,6 +2,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-c2-civil-stage-audit-r1",
     "name": "Foundation casting C2 Checksheet",
+    "schemaVersion": 2,
     "revision": "Embedded",
     "source": "C1 & C2 Civil Check Sheet-A R1.xlsx",
     "siteFields": [
@@ -29,11 +30,6 @@ window.CHECKSHEET_TEMPLATES = [
       {
         "id": "site_type",
         "label": "Site Type",
-        "type": "text"
-      },
-      {
-        "id": "tower_type",
-        "label": "Tower Type",
         "type": "text"
       },
       {
@@ -76,12 +72,6 @@ window.CHECKSHEET_TEMPLATES = [
       {
         "id": "site-id-name",
         "label": "Site ID / Name",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "tower-height",
-        "label": "Tower Height",
         "type": "text",
         "required": false
       },

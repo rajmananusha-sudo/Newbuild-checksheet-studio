@@ -30,7 +30,8 @@
     "tpl-rfai-checklist": ["audit_start_time", "audit_end_time"],
     "tpl-rfai-document-checklist": ["audit_start_time", "audit_end_time", "audit_engineer"],
     "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time"],
-    "tpl-tower-check-sheet-a-r1-1": ["district_area", "tower_type", "t-1-stage", "site-details", "tower-height"]
+    "tpl-tower-check-sheet-a-r1-1": ["district_area", "tower_type", "t-1-stage", "site-details", "tower-height"],
+    "tpl-c2-civil-stage-audit-r1": ["tower_type", "tower-height"]
   };
   const UPDATED_CONCRETE_GRADE_CRITERIA =
     "Mix Grade M20 (20 MPA); Ratio 1:1.5:3.\nMix Grade M25 (25MPA); Ratio 1:1:2";
