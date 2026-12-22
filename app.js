@@ -33,7 +33,8 @@
     "tpl-tower-check-sheet-a-r1-1": ["district_area", "tower_type", "t-1-stage", "site-details", "tower-height"],
     "tpl-c2-civil-stage-audit-r1": ["tower_type", "tower-height"],
     "tpl-c3-civil-check-sheet-a-r1": ["tower_type", "tower-height"],
-    "tpl-electrical-and-earthing-acceptance-checksheet": ["tower_type", "district_area", "district", "date-of-completion"]
+    "tpl-electrical-and-earthing-acceptance-checksheet": ["tower_type", "district_area", "district", "date-of-completion"],
+    "tpl-diesel-generator-acceptance-check-sheet": ["tower_type", "area", "project", "nb", "dg", "alternator", "1-ph-3-ph", "dg-starting-system", "capacity-of-battery-super-capacitor", "make", "engine", "capacity", "date-of-installation", "date-of-commissioning"]
   };
   const UPDATED_CONCRETE_GRADE_CRITERIA =
     "Mix Grade M20 (20 MPA); Ratio 1:1.5:3.\nMix Grade M25 (25MPA); Ratio 1:1:2";

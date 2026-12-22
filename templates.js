@@ -1002,11 +1002,6 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "text"
       },
       {
-        "id": "tower_type",
-        "label": "Tower Type",
-        "type": "text"
-      },
-      {
         "id": "solution_type",
         "label": "Solution Type",
         "type": "text"
@@ -1050,91 +1045,81 @@ window.CHECKSHEET_TEMPLATES = [
         "required": false
       },
       {
-        "id": "area",
-        "label": "Area",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "project",
-        "label": "Project",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "nb",
-        "label": "NB",
-        "type": "text",
-        "required": false
-      },
-      {
         "id": "sl-no",
         "label": "Sl. No",
         "type": "text",
         "required": false
-      },
-      {
-        "id": "dg",
-        "label": "DG",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "alternator",
-        "label": "Alternator",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "1-ph-3-ph",
-        "label": "1-PH/3-PH",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "dg-starting-system",
-        "label": "DG Starting system",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "capacity-of-battery-super-capacitor",
-        "label": "Capacity of Battery/Super capacitor",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "make",
-        "label": "Make",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "engine",
-        "label": "Engine",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "capacity",
-        "label": "Capacity",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "date-of-installation",
-        "label": "Date of installation",
-        "type": "date",
-        "required": false
-      },
-      {
-        "id": "date-of-commissioning",
-        "label": "Date of commissioning",
-        "type": "date",
-        "required": false
       }
     ],
-    "sections": [],
+    "sections": [
+      {
+        "id": "dg-details-checkpoints",
+        "title": "DG Details & Specifications",
+        "description": "Verify and record the Diesel Generator details and installation dates.",
+        "items": [
+          {
+            "id": "1.1",
+            "item": "DG",
+            "criteria": "Verify and record DG serial / identification details.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.2",
+            "item": "Alternator",
+            "criteria": "Verify and record alternator make / serial details.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.3",
+            "item": "1-PH/3-PH",
+            "criteria": "Confirm phase configuration (1-PH or 3-PH).",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.4",
+            "item": "DG Starting system",
+            "criteria": "Verify and record DG starting system type and condition.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.5",
+            "item": "Capacity of Battery/Super capacitor",
+            "criteria": "Verify and record battery / super capacitor capacity.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.6",
+            "item": "Make",
+            "criteria": "Verify and record DG make / manufacturer.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.7",
+            "item": "Engine",
+            "criteria": "Verify and record engine make / serial details.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.8",
+            "item": "Capacity",
+            "criteria": "Verify and record DG rated capacity (kVA).",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.9",
+            "item": "Date of installation",
+            "criteria": "Verify and record date of installation.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.10",
+            "item": "Date of commissioning",
+            "criteria": "Verify and record date of commissioning.",
+            "inputLabel": "Actual Value / Remarks"
+          }
+        ]
+      }
+    ],
     "photoRequirements": [
       {
         "id": "photo-1-in-time-audit-engineer-selfie-with-back-ground-of-dg",
