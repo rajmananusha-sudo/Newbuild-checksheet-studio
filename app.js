@@ -47,7 +47,9 @@
     "tpl-c2-civil-stage-audit-r1": ["tower_type", "tower-height"],
     "tpl-c3-civil-check-sheet-a-r1": ["tower_type", "tower-height"],
     "tpl-electrical-and-earthing-acceptance-checksheet": ["tower_type", "district_area", "district", "date-of-completion"],
-    "tpl-diesel-generator-acceptance-check-sheet": ["tower_type", "area", "project", "nb", "dg", "alternator", "1-ph-3-ph", "dg-starting-system", "capacity-of-battery-super-capacitor", "make", "engine", "capacity", "date-of-installation", "date-of-commissioning", "sl-no"]
+    "tpl-diesel-generator-acceptance-check-sheet": ["tower_type", "area", "project", "nb", "dg", "alternator", "1-ph-3-ph", "dg-starting-system", "capacity-of-battery-super-capacitor", "make", "engine", "capacity", "date-of-installation", "date-of-commissioning", "sl-no"],
+    "tpl-smps-acceptance-checksheet": ["tower_type","district_area","district","project","sl-no","make-of-smps","type","id-od-smps-model","ultimate-capacity-of-smps","no-of-rm","rm-total-capacity","rm-sl-no","date-of-installation","date-of-commissioning"],
+    "tpl-sps-ats-acceptance-checksheet": ["tower_type","district_area","area","project","sl-no","make-of-sps-ats","capacity","sps-ats","1-ph-3-ph","date-of-installation","date-of-commissioning"]
   };
   const UPDATED_CONCRETE_GRADE_CRITERIA =
     "Mix Grade M20 (20 MPA); Ratio 1:1.5:3.\nMix Grade M25 (25MPA); Ratio 1:1:2";

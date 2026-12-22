@@ -2394,6 +2394,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-smps-acceptance-checksheet",
     "name": "SMPS Acceptance Check Sheet",
+    "schemaVersion": 2,
     "revision": "Embedded",
     "source": "SMPS Acceptance Checksheet.xlsx",
     "siteFields": [
@@ -2414,18 +2415,8 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "text"
       },
       {
-        "id": "district_area",
-        "label": "District / Area",
-        "type": "text"
-      },
-      {
         "id": "site_type",
         "label": "Site Type",
-        "type": "text"
-      },
-      {
-        "id": "tower_type",
-        "label": "Tower Type",
         "type": "text"
       },
       {
@@ -2470,81 +2461,71 @@ window.CHECKSHEET_TEMPLATES = [
         "label": "Country/Circle Name",
         "type": "text",
         "required": false
-      },
-      {
-        "id": "district",
-        "label": "District",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "project",
-        "label": "Project",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "make-of-smps",
-        "label": "Make of SMPS",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "type",
-        "label": "Type",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "id-od-smps-model",
-        "label": "ID / OD SMPS Model",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "ultimate-capacity-of-smps",
-        "label": "Ultimate capacity of SMPS",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "no-of-rm",
-        "label": "No of RM",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "rm-total-capacity",
-        "label": "RM total capacity",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "sl-no",
-        "label": "Sl. No",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "rm-sl-no",
-        "label": "RM Sl No",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "date-of-installation",
-        "label": "Date of Installation",
-        "type": "date",
-        "required": false
-      },
-      {
-        "id": "date-of-commissioning",
-        "label": "Date of Commissioning",
-        "type": "date",
-        "required": false
       }
     ],
-    "sections": [],
+    "sections": [
+      {
+        "id": "smps-details-checkpoints",
+        "title": "SMPS Details & Specifications",
+        "description": "Verify and record the SMPS details, rectifier modules, and installation dates.",
+        "items": [
+          {
+            "id": "1.1",
+            "item": "Make of SMPS",
+            "criteria": "Verify and record SMPS make / manufacturer.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.2",
+            "item": "Type",
+            "criteria": "Verify and record SMPS type.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.3",
+            "item": "ID / OD SMPS Model",
+            "criteria": "Verify and record ID / OD SMPS model.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.4",
+            "item": "Ultimate capacity of SMPS",
+            "criteria": "Verify and record ultimate SMPS capacity.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.5",
+            "item": "No of RM",
+            "criteria": "Verify and record number of rectifier modules (RM).",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.6",
+            "item": "RM total capacity",
+            "criteria": "Verify and record total RM capacity.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.7",
+            "item": "RM Sl No",
+            "criteria": "Verify and record rectifier module (RM) serial numbers.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.8",
+            "item": "Date of Installation",
+            "criteria": "Verify and record date of installation.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.9",
+            "item": "Date of Commissioning",
+            "criteria": "Verify and record date of commissioning.",
+            "inputLabel": "Actual Value / Remarks"
+          }
+        ]
+      }
+    ],
     "photoRequirements": [
       {
         "id": "photo-1-in-time-audit-engineer-selfie-with-back-ground-of-next-gen-smps-",
@@ -2824,6 +2805,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-sps-ats-acceptance-checksheet",
     "name": "SPS/ATS Acceptance Checksheet",
+    "schemaVersion": 2,
     "revision": "Embedded",
     "source": "SPS ATS Acceptance Checksheet.xlsx",
     "siteFields": [
@@ -2844,18 +2826,8 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "text"
       },
       {
-        "id": "district_area",
-        "label": "District / Area",
-        "type": "text"
-      },
-      {
         "id": "site_type",
         "label": "Site Type",
-        "type": "text"
-      },
-      {
-        "id": "tower_type",
-        "label": "Tower Type",
         "type": "text"
       },
       {
@@ -2900,63 +2872,53 @@ window.CHECKSHEET_TEMPLATES = [
         "label": "Country",
         "type": "text",
         "required": false
-      },
-      {
-        "id": "area",
-        "label": "Area",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "project",
-        "label": "Project",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "make-of-sps-ats",
-        "label": "Make of SPS/ATS",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "capacity",
-        "label": "Capacity",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "sps-ats",
-        "label": "SPS/ATS",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "1-ph-3-ph",
-        "label": "1-PH/3-PH",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "sl-no",
-        "label": "Sl. No",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "date-of-installation",
-        "label": "Date of installation",
-        "type": "date",
-        "required": false
-      },
-      {
-        "id": "date-of-commissioning",
-        "label": "Date of commissioning",
-        "type": "date",
-        "required": false
       }
     ],
-    "sections": [],
+    "sections": [
+      {
+        "id": "sps-ats-details-checkpoints",
+        "title": "SPS/ATS Details & Specifications",
+        "description": "Verify and record the SPS/ATS details and installation dates.",
+        "items": [
+          {
+            "id": "1.1",
+            "item": "Make of SPS/ATS",
+            "criteria": "Verify and record SPS/ATS make / manufacturer.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.2",
+            "item": "Capacity",
+            "criteria": "Verify and record SPS/ATS rated capacity.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.3",
+            "item": "SPS/ATS",
+            "criteria": "Verify and record SPS/ATS unit / serial details.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.4",
+            "item": "1-PH/3-PH",
+            "criteria": "Confirm phase configuration (1-PH or 3-PH).",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.5",
+            "item": "Date of installation",
+            "criteria": "Verify and record date of installation.",
+            "inputLabel": "Actual Value / Remarks"
+          },
+          {
+            "id": "1.6",
+            "item": "Date of commissioning",
+            "criteria": "Verify and record date of commissioning.",
+            "inputLabel": "Actual Value / Remarks"
+          }
+        ]
+      }
+    ],
     "photoRequirements": [
       {
         "id": "photo-1-in-time-audit-engineer-selfie-with-back-ground-of-sps-ats",
