@@ -972,6 +972,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-diesel-generator-acceptance-check-sheet",
     "name": "Diesel Generator Acceptance Checksheet",
+    "schemaVersion": 3,
     "revision": "Embedded",
     "source": "Diesel Generator Acceptance Check sheet.xlsx",
     "siteFields": [
@@ -1041,12 +1042,6 @@ window.CHECKSHEET_TEMPLATES = [
       {
         "id": "country",
         "label": "Country",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "sl-no",
-        "label": "Sl. No",
         "type": "text",
         "required": false
       }
