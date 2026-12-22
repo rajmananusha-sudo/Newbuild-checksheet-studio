@@ -16,6 +16,19 @@
   const PERSONNEL_ENTRY_LIMIT = 8;
   const AIRTEL_HOTO_TEMPLATE_ID = "tpl-airtel-hoto-checklist";
   const REBOUND_HAMMER_TEMPLATE_ID = "tpl-rebound-hammer-checklist";
+  const DIESEL_GENERATOR_TEMPLATE_ID = "tpl-diesel-generator-acceptance-check-sheet";
+  const DIESEL_GENERATOR_CHECKPOINT_FIELDS = {
+    dg: "1.1",
+    alternator: "1.2",
+    "1-ph-3-ph": "1.3",
+    "dg-starting-system": "1.4",
+    "capacity-of-battery-super-capacitor": "1.5",
+    make: "1.6",
+    engine: "1.7",
+    capacity: "1.8",
+    "date-of-installation": "1.9",
+    "date-of-commissioning": "1.10"
+  };
   const BUILD_PARTNER_OPTIONS = ["Innovis", "Tesla", "Netis", "Eureka", "Etel", "Mobiserve"];
   const TEMPLATE_PHOTO_LIMITS = {
     "tpl-rfai-checklist": 1,
@@ -2239,10 +2252,18 @@
       submission.templateId === AIRTEL_HOTO_TEMPLATE_ID && currentTemplate &&
       (Number(savedTemplate?.schemaVersion) || 0) < (Number(currentTemplate.schemaVersion) || 0)
     );
-    const template = migratePtwTemplate
-      ? currentPtwTemplate
+    const migrateDieselGeneratorTemplate = Boolean(
+      submission.templateId === DIESEL_GENERATOR_TEMPLATE_ID && currentTemplate &&
+      (Number(savedTemplate?.schemaVersion) || 0) < (Number(currentTemplate.schemaVersion) || 0)
+    );
+    const template = migratePtwTemplate || migrateDieselGeneratorTemplate
+      ? (migratePtwTemplate ? currentPtwTemplate : currentTemplate)
       : savedTemplate || state.templates.find((item) => item.id === submission.templateId) || defaultTemplate;
     submission.templateSnapshot = normalizeTemplate(template);
+    if (migrateDieselGeneratorTemplate) {
+      if (submission.title === `New ${savedTemplate?.name}`) submission.title = `New ${currentTemplate.name}`;
+      else if (submission.title === savedTemplate?.name) submission.title = currentTemplate.name;
+    }
     if (migrateHotoTemplate) {
       const identitySection = submission.templateSnapshot.sections.find((section) => section.id === "hoto-site-identity");
       if (identitySection) identitySection.items = identitySection.items.filter((item) => !["2", "3", "3a"].includes(item.id));
@@ -2297,13 +2318,21 @@
       });
     });
 
+    if (migrateDieselGeneratorTemplate) {
+      Object.entries(DIESEL_GENERATOR_CHECKPOINT_FIELDS).forEach(([fieldId, checkpointId]) => {
+        const legacyValue = String(submission.meta[fieldId] ?? "").trim();
+        const response = submission.itemResponses[checkpointId];
+        if (legacyValue && response && !String(response.value ?? "").trim()) response.value = legacyValue;
+      });
+    }
+
     submission.templateSnapshot.photoRequirements.forEach((requirement) => {
       if (!submission.photoEvidence[requirement.id]) {
         submission.photoEvidence[requirement.id] = { photos: [] };
       }
     });
     if (submission.templateId === "tpl-rfai-document-checklist") updateSubmissionTitle(submission);
-    if (migrateHotoTemplate) saveState();
+    if (migrateHotoTemplate || migrateDieselGeneratorTemplate) saveState();
   }
 
   function getActiveSubmission() {
