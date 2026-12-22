@@ -19,6 +19,8 @@ const EMAIL_QUEUE_RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
 const EMAIL_RETRY_BASE_DELAY_MS = 60 * 60 * 1000;
 const EMAIL_QUEUE_NEXT_AT_PROPERTY = "EMAIL_QUEUE_NEXT_AT";
 const EMAIL_REGISTER_HEADERS = ["Email Attempts", "Last Email Error", "Last Email Attempt (EAT)"];
+const EMAIL_PAUSED_ID_PREFIXES = new Set(["ZM", "NG"]);
+const EMAIL_PAUSE_STATUS = "Email held: Zambia/Nigeria sending is paused (ZM/NG).";
 const PTW_CHECKLIST_NAMES = {
   Excavation: "Excavation, Piling & Other Below Ground Level Work Permit",
   Height: "Height Work Permit (For Group Working Only)",
@@ -477,6 +479,22 @@ function submitReport(request) {
     invalidatePtwCache_(indusId, detail.checklistName);
     rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
 
+    if (isEmailPausedForIndusId_(indusId)) {
+      markEmailHeld_(register, rowNumber);
+      return {
+        success: true,
+        emailSent: false,
+        emailHeld: true,
+        message: "PDF saved to Drive. Email is held for Zambia (ZM-) and Nigeria (NG-) Indus IDs and has not been discarded.",
+        fileName: file.getName(),
+        fileUrl,
+        folderUrl,
+        recipients,
+        storageAction: storage.action,
+        storageMessage: storageMessage_(storage.action)
+      };
+    }
+
     beginEmailAttempt_(register, rowNumber);
     try {
       const sendInfo = sendEmailWithRelayFailover_(recipients, subject, body, mailOptions, file, file.getName(), attachPdf);
@@ -742,7 +760,12 @@ function processQueuedEmails() {
 
     for (let rowNumber = 2; rowNumber <= lastRow; rowNumber += 1) {
       const row = register.getRange(rowNumber, 1, 1, 12).getValues()[0];
-      if (!isEmailPendingStatus_(row[9])) continue;
+      const heldAndReleased = isEmailHeldStatus_(row[9]) && !isEmailPausedForIndusId_(row[2]);
+      if (!isEmailPendingStatus_(row[9]) && !heldAndReleased) continue;
+      if (isEmailPausedForIndusId_(row[2])) {
+        markEmailHeld_(register, rowNumber);
+        continue;
+      }
       try {
         const auditRowNumber = audit && findTrackerRow_(audit, String(row[0] || ""), 1);
         const details = auditRowNumber
@@ -793,6 +816,20 @@ function processQueuedEmails() {
 
 function isEmailPendingStatus_(value) {
   return /^Email (queued|sending|needs retry|failed)\b/i.test(String(value || ""));
+}
+
+function isEmailHeldStatus_(value) {
+  return /^Email held:/i.test(String(value || ""));
+}
+
+function isEmailPausedForIndusId_(indusId) {
+  const prefix = String(indusId || "").trim().toUpperCase().slice(0, 2);
+  return EMAIL_PAUSED_ID_PREFIXES.has(prefix);
+}
+
+function markEmailHeld_(register, rowNumber) {
+  register.getRange(rowNumber, 10).setValue(EMAIL_PAUSE_STATUS);
+  register.getRange(rowNumber, 14).setValue(EMAIL_PAUSE_STATUS);
 }
 
 function beginEmailAttempt_(register, rowNumber) {
@@ -949,8 +986,12 @@ function scheduleQueuedEmailRetry_(delayMs) {
 function hasQueuedEmails_(register) {
   const lastRow = register.getLastRow();
   if (lastRow < 2) return false;
-  return register.getRange(2, 10, lastRow - 1, 1).getValues()
-    .some(([status]) => isEmailPendingStatus_(status));
+  return register.getRange(2, 3, lastRow - 1, 8).getValues()
+    .some((row) => {
+      const indusId = row[0];
+      const status = row[7];
+      return isEmailPendingStatus_(status) || (isEmailHeldStatus_(status) && !isEmailPausedForIndusId_(indusId));
+    });
 }
 
 function initializeChecksheetStorage() {

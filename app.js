@@ -2148,6 +2148,7 @@
               <div class="tag-row">
                 ${submission.submissionStatus === "Submitted" ? '<span class="tag">Submitted</span>' : '<span class="tag">Draft</span>'}
                 ${submission.emailPending ? '<span class="tag">Email queued</span>' : ""}
+                ${submission.emailHeld ? '<span class="tag">Email held</span>' : ""}
                 ${pdfReady ? '<span class="tag pdf-ready-tag">PDF ready</span>' : pdfPreparing ? '<span class="tag">Preparing PDF</span>' : ""}
                 ${submission.templateSnapshot?.photoComplianceDenominator
                   ? `<span class="tag">${stats.daysDocumented}/${stats.total} days</span><span class="tag">${stats.compliancePercent.toFixed(1)}% compliance</span>`
@@ -2697,7 +2698,9 @@
     } else if (isSubmitted) {
       els.submitStatus.textContent = submission.emailPending
         ? "Report saved. Email is queued for automatic retry. Download PDF is ready."
-        : `Submitted ${formatDateTime(submission.submittedAt)}. Email sent. Download PDF is ready.`;
+        : submission.emailHeld
+          ? "Report saved. Email delivery is held for Zambia/Nigeria IDs (ZM-/NG-). Download PDF is ready."
+          : `Submitted ${formatDateTime(submission.submittedAt)}. Email sent. Download PDF is ready.`;
       els.submitStatus.dataset.state = "success";
     } else {
       els.submitStatus.textContent = "Draft saved on this device. Submit to email the PDF report.";
@@ -2743,17 +2746,22 @@
       submission.submittedAt = new Date().toISOString();
       submission.cloudFileName = filename;
       submission.cloudFileUrl = result?.fileUrl || "";
-      submission.emailPending = result?.emailSent === false || result?.emailQueued === true;
-      if (!submission.emailPending) delete submission.pendingSubmitId;
+      submission.emailHeld = result?.emailHeld === true;
+      submission.emailPending = !submission.emailHeld && (result?.emailSent === false || result?.emailQueued === true);
+      if (!submission.emailPending && !submission.emailHeld) delete submission.pendingSubmitId;
       saveState();
       const storageNote = result?.storageMessage ? ` ${result.storageMessage}` : "";
-      submissionFeedback = submission.emailPending
-        ? `${result?.message || "Report saved. Email is queued for automatic retry; your PDF is ready to download."}${storageNote}`
-        : `Report submitted successfully. Email sent; your PDF is ready to download.${storageNote}`;
+      submissionFeedback = submission.emailHeld
+        ? `${result?.message || "PDF saved. Email delivery is paused for Zambia/Nigeria Indus IDs."}${storageNote}`
+        : submission.emailPending
+          ? `${result?.message || "Report saved. Email is queued for automatic retry; your PDF is ready to download."}${storageNote}`
+          : `Report submitted successfully. Email sent; your PDF is ready to download.${storageNote}`;
       submissionFeedbackState = "success";
-      toast(submission.emailPending
-        ? "Report saved. Email queued for automatic retry; PDF is ready."
-        : "Report submitted and emailed. Your PDF is ready.", 6000);
+      toast(submission.emailHeld
+        ? "PDF saved. Email delivery held for Zambia/Nigeria IDs."
+        : submission.emailPending
+          ? "Report saved. Email queued for automatic retry; PDF is ready."
+          : "Report submitted and emailed. Your PDF is ready.", 6000);
     } catch (error) {
       const message = String(error?.message || "Submission failed.").replace(/\b[\w.%+-]+@[\w.-]+\.[A-Z]{2,}\b/gi, "configured recipient");
       submissionFeedback = `${message} Your draft is still saved on this device.`;
