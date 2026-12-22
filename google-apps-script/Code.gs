@@ -29,6 +29,9 @@ const PTW_MAX_CANDIDATES = 8;
 const PTW_CACHE_TTL_SECONDS = 120;
 const PTW_CACHE_MAX_BYTES = 90000;
 const PTW_API_KEY_DEFAULT = "ia_ptw_e966845065edf927e2f43a60df5a6155";
+const MAIL_RELAY_KEY_DEFAULT = "ia_relay_4100c274d75c9c36c561258fb6df6217162f60c3";
+const EMAIL_RELAY_URLS_PROPERTY = "EMAIL_RELAY_URLS";
+const MAIL_RELAY_KEY_PROPERTY = "MAIL_RELAY_KEY";
 
 const AUDIT_TRACKER_HEADERS = [
   "Request ID", "Submitted At (EAT)", "Inspection Date", "Start Time", "End Time",
@@ -476,12 +479,9 @@ function submitReport(request) {
 
     beginEmailAttempt_(register, rowNumber);
     try {
-      if (MailApp.getRemainingDailyQuota() < recipients.length) {
-        throw new Error("Daily email recipient quota reached.");
-      }
-      MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
+      const sendInfo = sendEmailWithRelayFailover_(recipients, subject, body, mailOptions, file, file.getName(), attachPdf);
       markEmailSent_(register, rowNumber);
-      return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients, storageAction: storage.action, storageMessage: storageMessage_(storage.action) };
+      return { success: true, emailSent: true, sentBy: sendInfo.sentBy, fileName: file.getName(), fileUrl, folderUrl, recipients, storageAction: storage.action, storageMessage: storageMessage_(storage.action) };
     } catch (emailError) {
       const errorMessage = String(emailError.message || emailError).slice(0, 300);
       markEmailQueued_(register, rowNumber, errorMessage);
@@ -772,10 +772,7 @@ function processQueuedEmails() {
         if (attachPdf) mailOptions.attachments = [file.getBlob().setName(fileName)];
 
         beginEmailAttempt_(register, rowNumber);
-        if (MailApp.getRemainingDailyQuota() < recipients.length) {
-          throw new Error("Daily email recipient quota reached.");
-        }
-        MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
+        sendEmailWithRelayFailover_(recipients, subject, body, mailOptions, file, fileName, attachPdf);
         markEmailSent_(register, rowNumber);
       } catch (emailError) {
         const errorMessage = String(emailError.message || emailError).slice(0, 300);
@@ -821,6 +818,103 @@ function markEmailQueued_(register, rowNumber, errorMessage) {
 
 function getEmailAttemptCount_(register, rowNumber) {
   return finiteNumber_(register.getRange(rowNumber, 13).getValue());
+}
+
+function getEmailRelayUrls_() {
+  const raw = String(PropertiesService.getScriptProperties().getProperty(EMAIL_RELAY_URLS_PROPERTY) || "").trim();
+  if (!raw) return [];
+  if (raw.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map((url) => String(url || "").trim()).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+  return raw.split(/[\s,;]+/).map((url) => url.trim()).filter((url) => /^https:\/\/script\.google\.com\/macros\/s\//i.test(url));
+}
+
+function getMailRelayKey_() {
+  return String(PropertiesService.getScriptProperties().getProperty(MAIL_RELAY_KEY_PROPERTY) || MAIL_RELAY_KEY_DEFAULT || "").trim();
+}
+
+function sendEmailWithRelayFailover_(recipients, subject, body, mailOptions, file, fileName, attachPdf) {
+  let primaryError = "";
+  const primaryQuota = MailApp.getRemainingDailyQuota();
+  if (primaryQuota >= recipients.length) {
+    try {
+      MailApp.sendEmail(recipients.join(","), subject, body, mailOptions);
+      return { sentBy: CONFIG.sender, viaRelay: false };
+    } catch (error) {
+      primaryError = String(error && error.message ? error.message : error);
+      const isQuotaError = /quota|too many|daily limit|recipient limit|service invoked too many times/i.test(primaryError);
+      if (!isQuotaError) throw error;
+      console.warn(`Primary sender quota/limit hit, trying backup relays: ${primaryError}`);
+    }
+  } else {
+    primaryError = `Primary daily email quota exhausted (remaining: ${primaryQuota}, needed: ${recipients.length}).`;
+    console.warn(primaryError);
+  }
+
+  const relayUrls = getEmailRelayUrls_();
+  if (!relayUrls.length) {
+    throw new Error(primaryError || "Daily email recipient quota reached.");
+  }
+
+  const relayKey = getMailRelayKey_();
+  const errors = [primaryError];
+  for (let index = 0; index < relayUrls.length; index += 1) {
+    const relayUrl = relayUrls[index];
+    try {
+      const response = UrlFetchApp.fetch(relayUrl, {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify({
+          key: relayKey,
+          recipients,
+          subject,
+          body,
+          senderName: (mailOptions && mailOptions.name) || "Indus Africa Checksheets",
+          fileId: file ? file.getId() : "",
+          fileName: fileName || (file ? file.getName() : "Checksheet.pdf"),
+          attachPdf: Boolean(attachPdf)
+        }),
+        muteHttpExceptions: true
+      });
+      const text = response.getContentText();
+      let data = null;
+      try { data = JSON.parse(text); } catch { data = null; }
+      if (data && data.success) {
+        return { sentBy: data.sentBy || `relay-${index + 1}`, viaRelay: true, remainingQuota: data.remainingQuota };
+      }
+      errors.push(`Relay ${index + 1}: ${data && data.error ? data.error : "Unexpected HTTP " + response.getResponseCode()}`);
+    } catch (relayError) {
+      errors.push(`Relay ${index + 1}: ${String(relayError && relayError.message ? relayError.message : relayError)}`);
+    }
+  }
+
+  throw new Error(`All email senders exhausted or unavailable. ${errors.join(" | ").slice(0, 260)}`);
+}
+
+function checkRelayPoolStatus() {
+  const status = [{ account: CONFIG.sender, role: "primary", remainingQuota: MailApp.getRemainingDailyQuota() }];
+  const relayUrls = getEmailRelayUrls_();
+  const relayKey = getMailRelayKey_();
+  relayUrls.forEach((relayUrl, index) => {
+    try {
+      const sep = relayUrl.indexOf("?") >= 0 ? "&" : "?";
+      const response = UrlFetchApp.fetch(`${relayUrl}${sep}key=${encodeURIComponent(relayKey)}`, {
+        method: "get",
+        muteHttpExceptions: true
+      });
+      const data = JSON.parse(response.getContentText());
+      status.push({ role: `relay-${index + 1}`, ...data });
+    } catch (error) {
+      status.push({ role: `relay-${index + 1}`, success: false, error: String(error && error.message ? error.message : error) });
+    }
+  });
+  console.log(JSON.stringify(status, null, 2));
+  return status;
 }
 
 function emailRetryDelayMs_(errorMessage, attempts) {
