@@ -10,6 +10,7 @@ const CONFIG = {
   registerName: "Civil Checksheet Submission Register",
   auditTrackerName: "Audit Tracker",
   indusIdTrackerName: "Indus ID Tracker",
+  snagTrackerName: "Snag Tracker",
   appOrigins: ["https://rajmananusha-sudo.github.io"]
 };
 
@@ -41,6 +42,13 @@ const INDUS_TRACKER_HEADERS = [
   "Indus ID", "Country", "Site Name", "Build Partner", "Latest Inspection Date",
   "Latest Submission (EAT)", "Overall Checkpoint Completion %", "Completed Checkpoints",
   "Pending Checkpoints", "Total Checkpoints", "Drive Folder URL"
+];
+
+const SNAG_TRACKER_HEADERS = [
+  "Request ID", "Submitted At (EAT)", "Inspection Date", "Indus ID", "Country",
+  "Site ID", "Site Name", "Build Partner", "Partner Supervisor", "Quality Agency",
+  "Inspection Engineer", "Snag No.", "Snag Point / Description", "Status",
+  "Remarks", "PDF URL", "Drive Folder URL", "Storage Status"
 ];
 
 const DEFAULT_CHECKLIST_CATALOG = [
@@ -446,7 +454,10 @@ function submitReport(request) {
     ].join("\n");
 
     if (rowNumber && register.getRange(rowNumber, 10).getValue() === "Email sent") {
-      if (!storage.preserveTracker) upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
+      if (!storage.preserveTracker) {
+        upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
+        if (isRfaiSnagsChecklist_(detail)) upsertSnagTracker_(trackers.snags, request, file, folderUrl, storage.status);
+      }
       invalidatePtwCache_(indusId, detail.checklistName);
       rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
       return { success: true, emailSent: true, fileName: file.getName(), fileUrl, folderUrl, recipients, storageAction: storage.action, storageMessage: storageMessage_(storage.action) };
@@ -456,7 +467,10 @@ function submitReport(request) {
     if (attachPdf) mailOptions.attachments = [file.getBlob().setName(file.getName())];
     writeRegisterRow_(register, request, file, rowNumber, "Email queued");
     if (!rowNumber) rowNumber = register.getLastRow();
-    if (!storage.preserveTracker) upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
+    if (!storage.preserveTracker) {
+      upsertAuditTracker_(trackers.audit, request, file, recipients, folderUrl, storage.status);
+      if (isRfaiSnagsChecklist_(detail)) upsertSnagTracker_(trackers.snags, request, file, folderUrl, storage.status);
+    }
     invalidatePtwCache_(indusId, detail.checklistName);
     rebuildIndusIdTracker_(trackers.audit, trackers.indus, settings.folderId);
 
@@ -966,7 +980,95 @@ function ensureTrackerSheets_(spreadsheet) {
   let indus = spreadsheet.getSheetByName(CONFIG.indusIdTrackerName);
   if (!indus) indus = spreadsheet.insertSheet(CONFIG.indusIdTrackerName);
   setHeaders_(indus, INDUS_TRACKER_HEADERS);
-  return { audit, indus };
+  let snags = spreadsheet.getSheetByName(CONFIG.snagTrackerName);
+  if (!snags) snags = spreadsheet.insertSheet(CONFIG.snagTrackerName);
+  setHeaders_(snags, SNAG_TRACKER_HEADERS);
+  return { audit, indus, snags };
+}
+
+function isRfaiSnagsChecklist_(detail) {
+  if (!detail) return false;
+  const templateId = String(detail.templateSnapshot && detail.templateSnapshot.id || "").trim();
+  if (templateId === "tpl-rfai-snags-checklist") return true;
+  if (detail.templateSnapshot && detail.templateSnapshot.snagListMode) return true;
+  return /rfai\s+snags?\s+checklist/i.test(String(detail.checklistName || ""));
+}
+
+function upsertSnagTracker_(sheet, request, file, folderUrl, storageStatus) {
+  const detail = request.record || {};
+  const sections = detail.templateSnapshot && Array.isArray(detail.templateSnapshot.sections)
+    ? detail.templateSnapshot.sections
+    : [];
+  const itemResponses = detail.itemResponses || {};
+  const submittedAt = new Date();
+  const inspectionDate = safeCell_(recordValue_(detail, "inspectionDate", ["inspectionDate", "audit_date", "date_of_audit", "date_of_inspection", "inspection_date"]));
+  const indusId = safeCell_(String(detail.indusId || "").trim().toUpperCase());
+  const country = safeCell_(recordValue_(detail, "country", ["country", "country_circle"]));
+  const siteId = safeCell_(recordValue_(detail, "siteId", ["site_id", "site_id_name", "opco_site_id", "opco_id"]));
+  const siteName = safeCell_(recordValue_(detail, "siteName", ["site_name", "work_location", "site_name_address"]));
+  const buildPartner = safeCell_(recordValue_(detail, "buildPartner", ["build_partner", "tsp_name", "partner_name"]));
+  const partnerSupervisor = safeCell_(recordValue_(detail, "partnerSupervisor", ["partner_supervisor", "site_supervisor_name"]));
+  const qualityAgency = safeCell_(recordValue_(detail, "qualityAgency", ["quality_agency", "quality_audit_agency"]));
+  const engineer = safeCell_(recordValue_(detail, "auditEngineer", ["audit_engineer", "auditor"]));
+  const pdfUrl = safeCell_(file.getUrl());
+  const safeFolderUrl = safeCell_(folderUrl);
+  const safeStatus = safeCell_(storageStatus || "Active");
+
+  const newRows = [];
+  let snagSerial = 0;
+  sections.forEach((section) => {
+    const items = Array.isArray(section && section.items) ? section.items : [];
+    items.forEach((item) => {
+      const response = itemResponses[item.id] || {};
+      const description = String(response.description || "").trim();
+      const remarks = String(response.remarks || "").trim();
+      const rawStatus = String(response.status || "").trim();
+      const normalizedStatus = (rawStatus === "Rectified" || rawStatus === "OK" || rawStatus === "Pass")
+        ? "Rectified"
+        : "Pending";
+      if (!description && !remarks && normalizedStatus !== "Rectified") return;
+      snagSerial += 1;
+      newRows.push([
+        safeCell_(request.requestId),
+        submittedAt,
+        inspectionDate,
+        indusId,
+        country,
+        siteId,
+        siteName,
+        buildPartner,
+        partnerSupervisor,
+        qualityAgency,
+        engineer,
+        snagSerial,
+        safeCell_(description || item.item || ("Snag " + snagSerial)),
+        normalizedStatus,
+        safeCell_(remarks || ""),
+        pdfUrl,
+        safeFolderUrl,
+        safeStatus
+      ]);
+    });
+  });
+
+  const lastRow = sheet.getLastRow();
+  const keptRows = [];
+  if (lastRow > 1) {
+    const existing = sheet.getRange(2, 1, lastRow - 1, SNAG_TRACKER_HEADERS.length).getValues();
+    existing.forEach((row) => {
+      if (String(row[0] || "") !== String(request.requestId || "")) {
+        keptRows.push(row);
+      }
+    });
+  }
+
+  const allRows = keptRows.concat(newRows);
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, SNAG_TRACKER_HEADERS.length).clearContent();
+  }
+  if (allRows.length) {
+    sheet.getRange(2, 1, allRows.length, SNAG_TRACKER_HEADERS.length).setValues(allRows);
+  }
 }
 
 function setHeaders_(sheet, headers) {
