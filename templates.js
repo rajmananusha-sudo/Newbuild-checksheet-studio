@@ -2143,6 +2143,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-site-electrification-acceptance-checksheet",
     "name": "Site Electrification Acceptance Checksheet",
+    "schemaVersion": 2,
     "revision": "Embedded",
     "source": "Site Electrification Acceptance Checksheet.xlsx",
     "siteFields": [
@@ -2163,18 +2164,8 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "text"
       },
       {
-        "id": "district_area",
-        "label": "District / Area",
-        "type": "text"
-      },
-      {
         "id": "site_type",
         "label": "Site Type",
-        "type": "text"
-      },
-      {
-        "id": "tower_type",
-        "label": "Tower Type",
         "type": "text"
       },
       {
@@ -2221,39 +2212,9 @@ window.CHECKSHEET_TEMPLATES = [
         "required": false
       },
       {
-        "id": "district",
-        "label": "District",
-        "type": "text",
-        "required": false
-      },
-      {
         "id": "date-of-completion",
         "label": "Date of Completion",
         "type": "date",
-        "required": false
-      },
-      {
-        "id": "ormer-and-its-ratings-as-per-approved-plan-boq",
-        "label": "ormer & its ratings as per approved plan/ BOQ",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "no-of-poles-used-for-cable-routing",
-        "label": "No of poles used for cable routing",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "ht-conductor-or-cable-type-and-size",
-        "label": "HT conductor or cable type & size",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "cable-from-transformer-lt-line-to-meter",
-        "label": "Cable from transformer / LT line to Meter",
-        "type": "text",
         "required": false
       }
     ],

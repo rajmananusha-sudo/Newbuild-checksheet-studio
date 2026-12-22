@@ -44,6 +44,7 @@
     "tpl-rfai-document-checklist": ["audit_start_time", "audit_end_time", "audit_engineer", "tower_type"],
     "tpl-rfai-snags-checklist": ["audit_start_time", "audit_end_time", "tower_type"],
     "tpl-inventory-list": ["tower_type", "audit_start_time", "audit_end_time", "site-address", "deployment-vendor"],
+    "tpl-site-electrification-acceptance-checksheet": ["tower_type","district_area","district","ormer-and-its-ratings-as-per-approved-plan-boq","no-of-poles-used-for-cable-routing","ht-conductor-or-cable-type-and-size","cable-from-transformer-lt-line-to-meter"],
     "tpl-tower-check-sheet-a-r1-1": ["district_area", "tower_type", "t-1-stage", "site-details", "tower-height"],
     "tpl-c2-civil-stage-audit-r1": ["tower_type", "tower-height"],
     "tpl-c3-civil-check-sheet-a-r1": ["tower_type", "tower-height"],
