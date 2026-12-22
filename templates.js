@@ -1213,6 +1213,7 @@ window.CHECKSHEET_TEMPLATES = [
   {
     "id": "tpl-electrical-and-earthing-acceptance-checksheet",
     "name": "Electrical and Earthing Acceptance Checksheet",
+    "schemaVersion": 2,
     "revision": "Embedded",
     "source": "Electrical and Earthing Acceptance Checksheet.xlsx",
     "siteFields": [
@@ -1233,18 +1234,8 @@ window.CHECKSHEET_TEMPLATES = [
         "type": "text"
       },
       {
-        "id": "district_area",
-        "label": "District / Area",
-        "type": "text"
-      },
-      {
         "id": "site_type",
         "label": "Site Type",
-        "type": "text"
-      },
-      {
-        "id": "tower_type",
-        "label": "Tower Type",
         "type": "text"
       },
       {
@@ -1288,18 +1279,6 @@ window.CHECKSHEET_TEMPLATES = [
         "id": "country-circle",
         "label": "Country/Circle",
         "type": "text",
-        "required": false
-      },
-      {
-        "id": "district",
-        "label": "District",
-        "type": "text",
-        "required": false
-      },
-      {
-        "id": "date-of-completion",
-        "label": "Date of Completion",
-        "type": "date",
         "required": false
       },
       {
