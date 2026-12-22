@@ -1395,6 +1395,22 @@
         `)
         .join("");
     }
+    if (submission.templateId === "tpl-rfai-snags-checklist" || submission.templateSnapshot.snagListMode) {
+      const stats = getStats(submission);
+      return [
+        ["Snags Identified", stats.total],
+        ["Rectified on Site", stats.rectified],
+        ["Pending", stats.pending],
+        ["Photos", stats.photos]
+      ]
+        .map(([label, value]) => `
+          <div class="summary-item">
+            <strong>${value}</strong>
+            <span>${label}</span>
+          </div>
+        `)
+        .join("");
+    }
     if (submission.templateId === REBOUND_HAMMER_TEMPLATE_ID) {
       const stats = getStats(submission);
       return [
@@ -3188,6 +3204,28 @@
       (sum, evidence) => sum + (evidence.photos?.length || 0),
       0
     );
+    if (submission.templateId === "tpl-rfai-snags-checklist" || submission.templateSnapshot.snagListMode) {
+      const items = submission.templateSnapshot.sections.flatMap((section) => section.items);
+      const identified = items
+        .map((item) => getItemResponse(submission, item.id))
+        .filter((response) => Boolean(
+          String(response.description || "").trim() ||
+          String(response.remarks || "").trim() ||
+          response.status === "Rectified"
+        ));
+      const rectified = identified.filter((response) => response.status === "Rectified").length;
+      const pending = identified.length - rectified;
+      return {
+        total: identified.length,
+        ok: rectified,
+        rectified,
+        notOk: 0,
+        partial: 0,
+        na: 0,
+        pending,
+        photos: reqPhotos
+      };
+    }
     if (submission.templateId === REBOUND_HAMMER_TEMPLATE_ID) {
       const items = submission.templateSnapshot.sections.flatMap((section) => section.items);
       const complete = items.filter((item) => areReadingsComplete(getItemResponse(submission, item.id), item.readingCount)).length;
@@ -3322,6 +3360,13 @@
           ["Compliance", `${stats.compliancePercent.toFixed(1)}%`],
           ["Photos", stats.photos]
         ]
+      : (submission.templateId === "tpl-rfai-snags-checklist" || submission.templateSnapshot.snagListMode)
+        ? [
+            ["Snags Identified", stats.total],
+            ["Rectified on Site", stats.rectified],
+            ["Pending", stats.pending],
+            ["Photos", stats.photos]
+          ]
       : submission.templateId === REBOUND_HAMMER_TEMPLATE_ID
         ? [["Complete", `${stats.ok}/${stats.total}`], ["Photos", stats.photos]]
         : [
@@ -3932,6 +3977,13 @@
               ["Yes", stats.yes],
               ["No", stats.no],
               ["N/A", stats.na],
+              ["Pending", stats.pending],
+              ["Photos", stats.photos]
+            ]
+        : (template.id === "tpl-rfai-snags-checklist" || template.snagListMode)
+          ? [
+              ["Snags Identified", stats.total],
+              ["Rectified on Site", stats.rectified],
               ["Pending", stats.pending],
               ["Photos", stats.photos]
             ]
