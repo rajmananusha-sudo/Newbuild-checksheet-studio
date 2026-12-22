@@ -1,17 +1,17 @@
-const CACHE_NAME = "indus-africa-checksheets-v69";
+const CACHE_NAME = "indus-africa-checksheets-v70";
 const APP_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261222-snags-elec-v69",
-  "./templates.js?v=20261222-snags-elec-v69",
-  "./templates-extra.js?v=20261222-snags-elec-v69",
-  "./templates-hoto.js?v=20261222-snags-elec-v69",
-  "./backend-config.js?v=20261222-snags-elec-v69",
-  "./app.js?v=20261222-snags-elec-v69",
+  "./styles.css?v=20261222-submit-snags-v70",
+  "./templates.js?v=20261222-submit-snags-v70",
+  "./templates-extra.js?v=20261222-submit-snags-v70",
+  "./templates-hoto.js?v=20261222-submit-snags-v70",
+  "./backend-config.js?v=20261222-submit-snags-v70",
+  "./app.js?v=20261222-submit-snags-v70",
   "./vendor/html2pdf.bundle.min.js?v=0.14.0",
   "./manifest.webmanifest",
   "./icon.svg",
-  "./icon.svg?v=20261222-snags-elec-v69"
+  "./icon.svg?v=20261222-submit-snags-v70"
 ];
 
 self.addEventListener("install", (event) => {

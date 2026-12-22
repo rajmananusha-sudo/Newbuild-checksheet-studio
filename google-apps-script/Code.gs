@@ -1032,11 +1032,11 @@ function rebuildIndusIdTracker_(audit, tracker, rootFolderId) {
     const total = checksheets.reduce((sum, row) => sum + finiteNumber_(row[13]), 0);
     const completed = checksheets.reduce((sum, row) => sum + finiteNumber_(row[14]), 0);
     const pending = Math.max(0, total - completed);
-    const folder = getIndusFolder_(rootFolderId, resolveTerritory_(indusId, latest[11]), indusId);
+    const folderUrl = String(latest[18] || "").trim() || getIndusFolder_(rootFolderId, resolveTerritory_(indusId, latest[11]), indusId).getUrl();
     const summary = [
       safeCell_(indusId), safeCell_(latest[11]), safeCell_(latest[8]), safeCell_(latest[7]),
       safeCell_(latest[2]), latest[1], total ? formatPercent_(completed * 100 / total) : "0.00%",
-      completed, pending, total, safeCell_(folder.getUrl())
+      completed, pending, total, safeCell_(folderUrl)
     ];
     return summary.concat(checklistNames.map((name) => group.checklists[checklistKey_(name)] ? "Completed" : "Pending"));
   });

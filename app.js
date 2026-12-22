@@ -1509,7 +1509,9 @@
   function renderCheckpoint(section, item, submission) {
     const response = getItemResponse(submission, item.id);
     const fieldLabel = item.inputLabel || "Remarks";
-    const statusOptions = item.statusOptions?.length ? item.statusOptions : STATUS_OPTIONS;
+    const statusOptions = submission.templateId === "tpl-rfai-snags-checklist"
+      ? ["Pending", "Rectified"]
+      : (item.statusOptions?.length ? item.statusOptions : STATUS_OPTIONS);
     const readingCount = Number(item.readingCount) || 0;
     return `
       <article class="checkpoint ${readingCount ? "checkpoint-reading" : ""}" data-section-id="${escapeAttr(section.id)}" data-item-id="${escapeAttr(
@@ -2314,6 +2316,12 @@
             value: ""
           };
         }
+        if (submission.templateId === "tpl-rfai-snags-checklist") {
+          item.statusOptions = ["Pending", "Rectified"];
+          const st = submission.itemResponses[item.id].status;
+          if (st === "OK" || st === "Pass") submission.itemResponses[item.id].status = "Rectified";
+          else if (st !== "Rectified") submission.itemResponses[item.id].status = "Pending";
+        }
         submission.itemResponses[item.id].value ??= "";
         if (item.readingCount) {
           const response = submission.itemResponses[item.id];
@@ -2937,11 +2945,16 @@
       let bridgeWindow = null;
       let bridgeOrigin = "";
       const bridgeToken = uid("bridge");
+      let finished = false;
+      let submitTimeout = null;
       const initInterval = window.setInterval(sendBridgeInit, 250);
-      const timeout = window.setTimeout(() => finish(new Error("Google submission timed out. Check your connection and try again.")), 180000);
+      const handshakeTimeout = window.setTimeout(() => finish(new Error("Google submission connection did not respond. Refresh the page and try again.")), 30000);
       const finish = (error, result) => {
+        if (finished) return;
+        finished = true;
         window.clearInterval(initInterval);
-        window.clearTimeout(timeout);
+        window.clearTimeout(handshakeTimeout);
+        if (submitTimeout) window.clearTimeout(submitTimeout);
         window.removeEventListener("message", onMessage);
         iframe.remove();
         if (error) reject(error);
@@ -2954,6 +2967,9 @@
           if (bridgeWindow) return;
           bridgeWindow = event.source;
           bridgeOrigin = event.origin;
+          window.clearInterval(initInterval);
+          window.clearTimeout(handshakeTimeout);
+          submitTimeout = window.setTimeout(() => finish(new Error("Google submission timed out while saving. Check Drive before retrying.")), 180000);
           bridgeWindow.postMessage({ type: "CHECKSHEET_SUBMIT", token: bridgeToken, requestId: payload.requestId, payload }, bridgeOrigin);
         } else if (event.source === bridgeWindow && event.origin === bridgeOrigin && event.data?.type === "CHECKSHEET_SUBMIT_RESULT" && event.data.requestId === payload.requestId) {
           if (!event.data.success) finish(new Error(event.data.error || "Google could not submit this report."));
