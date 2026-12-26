@@ -1725,4 +1725,197 @@ button svg,
     font-size: 8px;
     line-height: 1.25;
   }
+
+  .print-boq-table {
+    font-size: 7.5px;
+    table-layout: fixed;
+  }
+
+  .print-boq-table th,
+  .print-boq-table td {
+    padding: 3px 4px;
+    border: 1px solid #64748b;
+    overflow-wrap: anywhere;
+  }
+
+  .print-boq-table th {
+    background: #e2e8f0;
+    font-weight: 700;
+  }
+
+  .print-boq-table th:nth-child(1) { width: 6%; }
+  .print-boq-table th:nth-child(2) { width: 32%; }
+  .print-boq-table th:nth-child(3) { width: 7%; }
+  .print-boq-table th:nth-child(4) { width: 11%; }
+  .print-boq-table th:nth-child(5) { width: 7%; }
+  .print-boq-table th:nth-child(6) { width: 8%; }
+  .print-boq-table th:nth-child(7) { width: 8%; }
+  .print-boq-table th:nth-child(8) { width: 8%; }
+  .print-boq-table th:nth-child(9) { width: 13%; }
+
+  .print-boq-num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .print-boq-total-row td {
+    background: #f1f5f9;
+    font-weight: 700;
+  }
+
+  .print-boq-grand-row td {
+    background: #e6f4f1;
+    font-weight: 800;
+  }
+}
+
+.boq-item {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.14s ease;
+}
+
+.boq-item:hover {
+  background: #fafcfd;
+}
+
+.boq-item:last-child {
+  border-bottom: 0;
+}
+
+.boq-item-auto {
+  background: var(--teal-soft);
+  border-left: 4px solid var(--teal);
+}
+
+.boq-item-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.boq-item-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.boq-item-title-group h4 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--brand-navy);
+  line-height: 1.35;
+}
+
+.boq-code-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #eef4fb;
+  border: 1px solid #c8daef;
+  color: var(--brand-navy);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.boq-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.boq-option-box {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.boq-option-box label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.boq-option-box select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #f59e0b;
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--ink);
+  outline: none;
+}
+
+.boq-option-box select:focus {
+  border-color: var(--teal);
+  box-shadow: var(--focus-ring);
+}
+
+.boq-qty-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.boq-field {
+  display: grid;
+  gap: 5px;
+  color: var(--slate);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.boq-field input,
+.boq-field output {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.boq-field input:focus {
+  border-color: var(--teal);
+  box-shadow: var(--focus-ring);
+}
+
+.boq-field output {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-weight: 800;
+  background: #f1f5f9;
+  color: var(--brand-navy);
+}
+
+.boq-amount-field output {
+  background: var(--teal-soft);
+  border-color: var(--teal-border);
+  color: var(--teal-dark);
+}
+
+@media (max-width: 720px) {
+  .boq-qty-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
