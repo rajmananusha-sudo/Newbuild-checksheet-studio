@@ -1744,14 +1744,12 @@ button svg,
   }
 
   .print-boq-table th:nth-child(1) { width: 6%; }
-  .print-boq-table th:nth-child(2) { width: 32%; }
-  .print-boq-table th:nth-child(3) { width: 7%; }
-  .print-boq-table th:nth-child(4) { width: 11%; }
-  .print-boq-table th:nth-child(5) { width: 7%; }
-  .print-boq-table th:nth-child(6) { width: 8%; }
-  .print-boq-table th:nth-child(7) { width: 8%; }
-  .print-boq-table th:nth-child(8) { width: 8%; }
-  .print-boq-table th:nth-child(9) { width: 13%; }
+  .print-boq-table th:nth-child(2) { width: 41%; }
+  .print-boq-table th:nth-child(3) { width: 8%; }
+  .print-boq-table th:nth-child(4) { width: 12%; }
+  .print-boq-table th:nth-child(5) { width: 9%; }
+  .print-boq-table th:nth-child(6) { width: 10%; }
+  .print-boq-table th:nth-child(7) { width: 14%; }
 
   .print-boq-num {
     text-align: right;
@@ -1800,17 +1798,18 @@ button svg,
 
 .boq-item-title-group {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
   min-width: 0;
-  flex: 1 1 280px;
+  flex: 1 1 100%;
 }
 
 .boq-item-title-group h4 {
   margin: 0;
-  font-size: 15px;
+  font-size: 15.5px;
+  font-weight: 700;
   color: var(--brand-navy);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .boq-code-badge {
@@ -1866,9 +1865,14 @@ button svg,
 
 .boq-qty-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(120px, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(150px, 210px) minmax(150px, 210px) minmax(180px, 1fr);
+  gap: 12px;
   align-items: end;
+}
+
+.boq-labour-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px);
 }
 
 .boq-field {

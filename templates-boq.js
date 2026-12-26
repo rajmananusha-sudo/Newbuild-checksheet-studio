@@ -636,7 +636,7 @@
   const gridBoqTemplate = {
     id: "tpl-grid-boq",
     name: "Grid BOQ",
-    schemaVersion: 1,
+    schemaVersion: 2,
     boqMode: true,
     revision: "Embedded",
     source: "Grid BOQ.xlsx",
@@ -655,21 +655,21 @@
       { id: "build_partner", label: "Build Partner", type: "select", options: ["Innovis", "Tesla", "Netis", "Eureka", "Etel", "Mobiserve"], allowOther: true, otherLabel: "Enter build partner name" },
       { id: "grid_partner", label: "Grid Partner", type: "text" },
       { id: "qe_name", label: "QE Name", type: "text" },
-      { id: "de_name", label: "Regional DE Name", type: "text" }
+      { id: "qe_mobile", label: "QE Mobile Number", type: "tel" },
+      { id: "de_name", label: "Regional DE Name", type: "text" },
+      { id: "de_mobile", label: "DE Mobile Number", type: "tel" }
     ],
     sections: [
       {
         id: "grid-boq-items",
         title: "Grid BOQ Line Items",
-        description: "Select the applicable Item Code for option groups, enter quantities for Grid Partner / QE / DE (Final Approved), and review auto-calculated totals including 18% Installation Labour.",
+        description: "",
         items: gridBoqItems
       }
     ],
     photoRequirements: [
-      { id: "boq-site-electrification-design", title: "Upload Site Electrification Design", requirement: "Upload the approved Site Electrification Design drawing/document photo.", limit: 1 },
-      { id: "boq-sign-build-partner", title: "Update Sign for Build Partner", requirement: "Upload the Build Partner signature confirmation.", limit: 1 },
-      { id: "boq-sign-qe", title: "Upload Verification Sign by QE", requirement: "Upload the QE verification signature.", limit: 1 },
-      { id: "boq-sign-de", title: "Upload Verification Sign by DE", requirement: "Upload the Regional DE verification signature.", limit: 1 }
+      { id: "boq-site-grid-design", title: "Upload Site Grid Design", requirement: "", limit: 1 },
+      { id: "boq-sign-build-partner", title: "Sign of Build Partner", requirement: "", limit: 1 }
     ]
   };
 

@@ -160,10 +160,7 @@
       workstream: "",
       templateIds: ["tpl-ptw-height", "tpl-ptw-electrical", "tpl-ptw-excavation"]
     },
-    { function: "New Build", team: "BOQ", workstream: "Grid BOQ", templateIds: ["tpl-grid-boq"] },
-    { function: "New Build", team: "BOQ", workstream: "Casting BOQ", templateIds: [] },
-    { function: "New Build", team: "BOQ", workstream: "RFAI BOQ", templateIds: [] },
-    { function: "New Build", team: "BOQ", workstream: "FAT BOQ", templateIds: [] },
+    { function: "New Build", team: "BOQ", workstream: "", templateIds: ["tpl-grid-boq"] },
     { function: "O&M", team: "", workstream: "", templateIds: ["tpl-airtel-hoto-checklist"] }
   ];
   const QA_WORKSTREAMS = ["Casting", "RFAI", "FAT", "Grid"];
@@ -840,9 +837,6 @@
     const hasNewBuild = selectedFunction === "New Build";
     const hasTeam = hasNewBuild && Boolean(checklistSelection.team);
     const hasQa = hasTeam && checklistSelection.team === "QA";
-    const hasBoq = hasTeam && checklistSelection.team === "BOQ";
-    const hasWorkstream = hasQa || hasBoq;
-    const workstreamOptions = hasBoq ? BOQ_WORKSTREAMS : QA_WORKSTREAMS;
 
     els.checklistFunction.innerHTML = [
       '<option value="">Select function</option>',
@@ -862,15 +856,13 @@
     els.checklistTeam.value = hasNewBuild ? checklistSelection.team : "";
     els.checklistTeam.disabled = !hasNewBuild;
 
-    els.checklistWorkstreamField.classList.toggle("hidden", !hasWorkstream);
+    els.checklistWorkstreamField.classList.toggle("hidden", !hasQa);
     els.checklistWorkstream.innerHTML = [
       '<option value="">Select workstream</option>',
-      ...workstreamOptions.map((workstream) => `<option value="${escapeAttr(workstream)}">${escapeHtml(workstream)}</option>`)
+      ...QA_WORKSTREAMS.map((workstream) => `<option value="${escapeAttr(workstream)}">${escapeHtml(workstream)}</option>`)
     ].join("");
-    els.checklistWorkstream.value = hasWorkstream && workstreamOptions.includes(checklistSelection.workstream)
-      ? checklistSelection.workstream
-      : "";
-    els.checklistWorkstream.disabled = !hasWorkstream;
+    els.checklistWorkstream.value = hasQa ? checklistSelection.workstream : "";
+    els.checklistWorkstream.disabled = !hasQa;
 
     let group = null;
     if (selectedFunction === "O&M") {
@@ -879,13 +871,11 @@
       group = CHECKLIST_GROUPS.find((item) => item.function === "New Build" && item.team === "Deployment");
     } else if (checklistSelection.team === "PTW") {
       group = CHECKLIST_GROUPS.find((item) => item.function === "New Build" && item.team === "PTW");
+    } else if (checklistSelection.team === "BOQ") {
+      group = CHECKLIST_GROUPS.find((item) => item.function === "New Build" && item.team === "BOQ");
     } else if (hasQa && checklistSelection.workstream) {
       group = CHECKLIST_GROUPS.find(
         (item) => item.function === "New Build" && item.team === "QA" && item.workstream === checklistSelection.workstream
-      );
-    } else if (hasBoq && checklistSelection.workstream) {
-      group = CHECKLIST_GROUPS.find(
-        (item) => item.function === "New Build" && item.team === "BOQ" && item.workstream === checklistSelection.workstream
       );
     }
 
@@ -1414,9 +1404,9 @@
       const totals = getBoqTotals(submission);
       return [
         ["Lines Filled", `${totals.filled}/${totals.total}`],
-        ["Material (18% Base)", formatBoqMoney(totals.materialEffective)],
-        ["Installation Labour (18%)", formatBoqMoney(totals.labourEffective)],
-        ["Grand Total", formatBoqMoney(totals.grandEffective)]
+        ["Material (18% Base)", formatBoqMoney(totals.materialGrid)],
+        ["Installation Labour (18%)", formatBoqMoney(totals.labourGrid)],
+        ["Grand Total", formatBoqMoney(totals.grandGrid)]
       ]
         .map(([label, value]) => `
           <div class="summary-item">
@@ -1681,24 +1671,20 @@
             </div>
             <div class="boq-meta-pills">
               <span class="boq-code-badge">${escapeHtml(spec.code)}</span>
-              <span class="tag">18% of S.No 4–57</span>
-              <span class="tag pdf-ready-tag">Auto Calculated</span>
+              <span class="tag pdf-ready-tag">Auto Calculated (18% of S.No 4–57)</span>
             </div>
           </div>
-          <div class="boq-qty-grid">
-            <div class="boq-field"><span>Grid Partner (18%)</span><output data-boq-labour-grid>${escapeHtml(formatBoqMoney(totals.labourGrid))}</output></div>
-            <div class="boq-field"><span>QE (18%)</span><output data-boq-labour-qe>${escapeHtml(formatBoqMoney(totals.labourQe))}</output></div>
-            <div class="boq-field"><span>DE Approved (18%)</span><output data-boq-labour-de>${escapeHtml(formatBoqMoney(totals.labourDe))}</output></div>
-            <div class="boq-field boq-amount-field"><span>Approved Labour Amount</span><output data-boq-labour-effective>${escapeHtml(formatBoqMoney(totals.labourEffective))}</output></div>
+          <div class="boq-labour-grid">
+            <div class="boq-field boq-amount-field">
+              <span>Approved Labour Amount</span>
+              <output data-boq-labour-effective>${escapeHtml(formatBoqMoney(totals.labourGrid))}</output>
+            </div>
           </div>
         </article>
       `;
     }
-    const hasGrid = String(response.boqQtyGrid ?? "").trim() !== "";
-    const hasQe = String(response.boqQtyQe ?? "").trim() !== "";
-    const hasDe = String(response.boqQtyDe ?? "").trim() !== "";
-    const qtyEff = hasDe ? parseBoqNumber(response.boqQtyDe) : hasQe ? parseBoqNumber(response.boqQtyQe) : parseBoqNumber(response.boqQtyGrid);
-    const amount = qtyEff * spec.unitPrice;
+    const qtyGrid = parseBoqNumber(response.boqQtyGrid);
+    const amount = qtyGrid * spec.unitPrice;
     return `
       <article class="boq-item" data-section-id="${escapeAttr(section.id)}" data-item-id="${escapeAttr(item.id)}">
         <div class="boq-item-header">
@@ -1715,8 +1701,7 @@
         </div>
         ${Array.isArray(item.boqOptions) && item.boqOptions.length ? `
           <div class="boq-option-box">
-            <label>${escapeHtml(item.boqOptionsNote || "Select applicable Item Code")}</label>
-            <select data-boq-field="boqCode">
+            <select data-boq-field="boqCode" aria-label="Select Item Code">
               ${item.boqOptions.map((opt) => `
                 <option value="${escapeAttr(opt.code)}" ${response.boqCode === opt.code ? "selected" : ""}>${escapeHtml(opt.code)} — ${escapeHtml(opt.description)} (${escapeHtml(formatBoqMoney(opt.unitPrice))} / ${escapeHtml(opt.uom)})</option>
               `).join("")}
@@ -1728,23 +1713,15 @@
             <span>Qty by Grid Partner</span>
             <input type="number" min="0" step="any" inputmode="decimal" data-boq-field="boqQtyGrid" value="${escapeAttr(response.boqQtyGrid ?? "")}" placeholder="0" />
           </label>
-          <label class="boq-field">
-            <span>Qty by QE</span>
-            <input type="number" min="0" step="any" inputmode="decimal" data-boq-field="boqQtyQe" value="${escapeAttr(response.boqQtyQe ?? "")}" placeholder="0" />
-          </label>
-          <label class="boq-field">
-            <span>Qty by DE (Final Approved)</span>
-            <input type="number" min="0" step="any" inputmode="decimal" data-boq-field="boqQtyDe" value="${escapeAttr(response.boqQtyDe ?? "")}" placeholder="0" />
-          </label>
           <div class="boq-field boq-amount-field">
             <span>Line Amount</span>
             <output data-boq-amount>${escapeHtml(formatBoqMoney(amount))}</output>
           </div>
+          <label class="boq-field">
+            <span>Remarks (optional)</span>
+            <input type="text" data-boq-field="remarks" value="${escapeAttr(response.remarks || "")}" placeholder="Remarks" />
+          </label>
         </div>
-        <label class="boq-field">
-          <span>Remarks (optional)</span>
-          <input type="text" data-boq-field="remarks" value="${escapeAttr(response.remarks || "")}" placeholder="Add remarks if needed" />
-        </label>
       </article>
     `;
   }
@@ -1756,14 +1733,8 @@
       const row = els.checklistSections?.querySelector(`[data-item-id="${CSS.escape(item.id)}"]`);
       if (!row) return;
       if (item.boqAutoLabour) {
-        const g = row.querySelector("[data-boq-labour-grid]");
-        const q = row.querySelector("[data-boq-labour-qe]");
-        const d = row.querySelector("[data-boq-labour-de]");
         const e = row.querySelector("[data-boq-labour-effective]");
-        if (g) g.textContent = formatBoqMoney(totals.labourGrid);
-        if (q) q.textContent = formatBoqMoney(totals.labourQe);
-        if (d) d.textContent = formatBoqMoney(totals.labourDe);
-        if (e) e.textContent = formatBoqMoney(totals.labourEffective);
+        if (e) e.textContent = formatBoqMoney(totals.labourGrid);
         return;
       }
       const response = getItemResponse(submission, item.id);
@@ -1777,11 +1748,8 @@
       if (codeEl) codeEl.textContent = spec.code;
       if (uomEl) uomEl.textContent = `UOM: ${spec.uom}`;
       if (priceEl) priceEl.textContent = `Price: ${formatBoqMoney(spec.unitPrice)}`;
-      const hasGrid = String(response.boqQtyGrid ?? "").trim() !== "";
-      const hasQe = String(response.boqQtyQe ?? "").trim() !== "";
-      const hasDe = String(response.boqQtyDe ?? "").trim() !== "";
-      const qtyEff = hasDe ? parseBoqNumber(response.boqQtyDe) : hasQe ? parseBoqNumber(response.boqQtyQe) : parseBoqNumber(response.boqQtyGrid);
-      if (amtEl) amtEl.textContent = formatBoqMoney(qtyEff * spec.unitPrice);
+      const qtyGrid = parseBoqNumber(response.boqQtyGrid);
+      if (amtEl) amtEl.textContent = formatBoqMoney(qtyGrid * spec.unitPrice);
     });
     renderAuditSummary(submission);
     renderSidebar();
@@ -1901,12 +1869,12 @@
       <section class="section-block">
         <div class="section-title">
           <div>
-            <h3>Photographic Documentation</h3>
-            <p>${hasPointSpecificLimits ? "Photo limits are shown on each point." : `Each photo point accepts up to ${photoLimit} photo${photoLimit === 1 ? "" : "s"}.`}</p>
+            <h3>${template.boqMode ? "Design & Sign-off" : "Photographic Documentation"}</h3>
+            ${template.boqMode ? "" : `<p>${hasPointSpecificLimits ? "Photo limits are shown on each point." : `Each photo point accepts up to ${photoLimit} photo${photoLimit === 1 ? "" : "s"}.`}</p>`}
           </div>
-          <span class="tag">${template.photoRequirements.length} photo points</span>
+          ${template.boqMode ? "" : `<span class="tag">${template.photoRequirements.length} photo points</span>`}
         </div>
-        <div class="photo-requirements ${TEMPLATE_PHOTO_LIMITS[template.id] === 1 ? "photo-requirements-two-up" : ""}">
+        <div class="photo-requirements ${template.boqMode || TEMPLATE_PHOTO_LIMITS[template.id] === 1 ? "photo-requirements-two-up" : ""}">
           ${template.photoRequirements.map((requirement) => {
             const evidence = getPhotoEvidence(submission, requirement.id);
             const relatedPtwActivity = requirement.id === RELATED_PTW_PHOTO_REQUIREMENT_ID
@@ -1915,14 +1883,14 @@
             return `
               <div class="photo-requirement" data-photo-id="${escapeAttr(requirement.id)}">
                 <h4>${escapeHtml(requirement.title)}</h4>
-                <p class="checkpoint-criteria">${escapeHtml(requirement.requirement)}</p>
+                ${requirement.requirement ? `<p class="checkpoint-criteria">${escapeHtml(requirement.requirement)}</p>` : ""}
                 ${relatedPtwActivity ? renderRelatedPtwCapture(submission, evidence, relatedPtwActivity) : requirement.descriptionLabel ? `
                   <label class="photo-description-control">
                     <span>${escapeHtml(requirement.descriptionLabel)}</span>
                     <textarea data-photo-description="${escapeAttr(requirement.id)}" placeholder="Write ${escapeAttr(requirement.descriptionLabel.toLowerCase())}">${escapeHtml(evidence.description || "")}</textarea>
                   </label>
                 ` : ""}
-                ${relatedPtwActivity ? "" : renderPhotoUploader("requirement", requirement.id, evidence.photos || [], requirement.limit || photoLimit)}
+                ${relatedPtwActivity ? "" : renderPhotoUploader("requirement", requirement.id, evidence.photos || [], requirement.limit || photoLimit, Boolean(template.boqMode))}
               </div>
             `;
           }).join("")}
@@ -1973,19 +1941,21 @@
     `;
   }
 
-  function renderPhotoUploader(scope, id, photos, limit = PHOTO_LIMIT) {
+  function renderPhotoUploader(scope, id, photos, limit = PHOTO_LIMIT, plainUpload = false) {
     const remaining = Math.max(0, limit - photos.length);
     return `
       <div class="photo-uploader" data-photo-scope="${escapeAttr(scope)}" data-photo-key="${escapeAttr(id)}">
-        <label class="photo-label">Photos (${photos.length}/${limit})</label>
+        ${plainUpload ? "" : `<label class="photo-label">Photos (${photos.length}/${limit})</label>`}
         <label class="photo-drop">
-          <i data-lucide="camera"></i>
-          ${remaining ? `Capture up to ${remaining} geo-tagged photo${remaining === 1 ? "" : "s"}` : "Photo limit reached"}
-          <input type="file" data-photo-input hidden accept="image/*" capture="environment" ${limit > 1 ? "multiple" : ""} ${
+          <i data-lucide="${plainUpload ? "upload" : "camera"}"></i>
+          ${plainUpload
+            ? (remaining ? "Upload image" : "Uploaded")
+            : (remaining ? `Capture up to ${remaining} geo-tagged photo${remaining === 1 ? "" : "s"}` : "Photo limit reached")}
+          <input type="file" data-photo-input hidden accept="image/*" ${plainUpload ? "" : 'capture="environment"'} ${limit > 1 ? "multiple" : ""} ${
             remaining ? "" : "disabled"
           } />
         </label>
-        <p class="photo-note">GPS permission is required. Date, time, and latitude/longitude are stamped onto and saved with each photo.</p>
+        ${plainUpload ? "" : '<p class="photo-note">GPS permission is required. Date, time, and latitude/longitude are stamped onto and saved with each photo.</p>'}
         <div class="photo-grid">
           ${photos
             .map(
@@ -2693,16 +2663,19 @@
     const available = pointLimit - photos.length;
     if (available <= 0) return;
     const selected = Array.from(files).slice(0, available);
-    let location;
-    try {
-      location = await getGeoTag();
-    } catch (error) {
-      alert(error.message);
-      return;
+    const skipGeoTag = Boolean(submission?.templateSnapshot?.boqMode);
+    let location = null;
+    if (!skipGeoTag) {
+      try {
+        location = await getGeoTag();
+      } catch (error) {
+        alert(error.message);
+        return;
+      }
     }
     for (const file of selected) {
       try {
-        photos.push(await fileToPhoto(file, location));
+        photos.push(await fileToPhoto(file, location, skipGeoTag));
       } catch (error) {
         alert(error.message || "Could not store this photo.");
       }
@@ -2712,7 +2685,7 @@
     }
   }
 
-  function fileToPhoto(file, location) {
+  function fileToPhoto(file, location, skipStamp = false) {
     return new Promise((resolve, reject) => {
       if (!file.type.startsWith("image/")) {
         reject(new Error("Only image files can be uploaded."));
@@ -2735,7 +2708,7 @@
           canvas.height = height;
           const context = canvas.getContext("2d");
           context.drawImage(image, 0, 0, width, height);
-          drawPhotoStamp(context, width, height, capturedAt, location);
+          if (!skipStamp) drawPhotoStamp(context, width, height, capturedAt, location);
           storePhotoRecord(canvas.toDataURL("image/jpeg", 0.72), location, capturedAt).then(resolve).catch(reject);
         };
         image.onerror = () => {
@@ -4151,18 +4124,14 @@
                   <td>18%</td>
                   <td class="print-boq-num">-</td>
                   <td>Auto</td>
+                  <td class="print-boq-num">-</td>
                   <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.labourGrid))}</td>
-                  <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.labourQe))}</td>
-                  <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.labourDe))}</td>
-                  <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.labourEffective))}</td>
                 </tr>
               `;
             }
             const hasGrid = String(response.boqQtyGrid ?? "").trim() !== "";
-            const hasQe = String(response.boqQtyQe ?? "").trim() !== "";
-            const hasDe = String(response.boqQtyDe ?? "").trim() !== "";
-            const qtyEff = hasDe ? parseBoqNumber(response.boqQtyDe) : hasQe ? parseBoqNumber(response.boqQtyQe) : parseBoqNumber(response.boqQtyGrid);
-            const amt = qtyEff * spec.unitPrice;
+            const qtyGrid = hasGrid ? parseBoqNumber(response.boqQtyGrid) : 0;
+            const amt = qtyGrid * spec.unitPrice;
             return `
               <tr>
                 <td>${escapeHtml(item.id)}</td>
@@ -4171,8 +4140,6 @@
                 <td class="print-boq-num">${escapeHtml(formatBoqMoney(spec.unitPrice))}</td>
                 <td>${escapeHtml(item.boqValidateBy || "-")}</td>
                 <td class="print-boq-num">${escapeHtml(hasGrid ? response.boqQtyGrid : "-")}</td>
-                <td class="print-boq-num">${escapeHtml(hasQe ? response.boqQtyQe : "-")}</td>
-                <td class="print-boq-num">${escapeHtml(hasDe ? response.boqQtyDe : "-")}</td>
                 <td class="print-boq-num">${escapeHtml(amt ? formatBoqMoney(amt) : "-")}</td>
               </tr>
             `;
@@ -4188,21 +4155,19 @@
                     <th>UOM</th>
                     <th>Unit Price</th>
                     <th>Validate</th>
-                    <th>Grid Qty</th>
-                    <th>QE Qty</th>
-                    <th>DE Qty</th>
+                    <th>Qty (Grid)</th>
                     <th>Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${boqRows}
                   <tr class="print-boq-total-row">
-                    <td colspan="8"><strong>Material Cost Subtotal (S.No 4–57)</strong></td>
-                    <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.materialEffective))}</td>
+                    <td colspan="6"><strong>Material Cost Subtotal (S.No 4–57)</strong></td>
+                    <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.materialGrid))}</td>
                   </tr>
                   <tr class="print-boq-grand-row">
-                    <td colspan="8"><strong>Grand Total (incl. 18% Installation Labour)</strong></td>
-                    <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.grandEffective))}</td>
+                    <td colspan="6"><strong>Grand Total (incl. 18% Installation Labour)</strong></td>
+                    <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.grandGrid))}</td>
                   </tr>
                 </tbody>
               </table>
@@ -4328,7 +4293,7 @@
     const photoSection = photoGroups.length
       ? `
         <section class="print-section print-photo-documentation ${photoLayoutTwoUp ? "print-photo-two-up" : ""}">
-          <h2>Photographic Documentation</h2>
+          <h2>${template.boqMode ? "Design & Sign-off" : "Photographic Documentation"}</h2>
           ${photoGroupsHtml}
         </section>
       `
