@@ -2000,3 +2000,50 @@ button svg,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.phone-prefix-input {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.phone-prefix-input:focus-within {
+  border-color: var(--teal);
+  box-shadow: var(--focus-ring);
+}
+
+.phone-prefix-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 11px;
+  background: #f1f5f9;
+  border-right: 1px solid var(--line-strong);
+  color: var(--brand-navy);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.field-control .phone-prefix-input input,
+.boq-field .phone-prefix-input input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-control .phone-prefix-input input:focus,
+.boq-field .phone-prefix-input input:focus {
+  border: 0;
+  box-shadow: none;
+}

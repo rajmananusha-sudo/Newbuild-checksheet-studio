@@ -636,7 +636,7 @@
   const gridBoqTemplate = {
     id: "tpl-grid-boq",
     name: "Grid BOQ",
-    schemaVersion: 3,
+    schemaVersion: 4,
     boqMode: true,
     revision: "Embedded",
     source: "Grid BOQ.xlsx",
@@ -656,9 +656,9 @@
       { id: "build_partner", label: "Build Partner", type: "select", options: ["Innovis", "Tesla", "Netis", "Eureka", "Etel", "Mobiserve"], allowOther: true, otherLabel: "Enter build partner name" },
       { id: "grid_partner", label: "Grid Partner", type: "text" },
       { id: "qe_name", label: "QE Name", type: "text" },
-      { id: "qe_mobile", label: "QE Mobile Number", type: "tel" },
+      { id: "qe_mobile", label: "QE Mobile Number", type: "tel", mobilePrefix: "+256", mobileDigits: 9 },
       { id: "de_name", label: "Regional DE Name", type: "text" },
-      { id: "de_mobile", label: "DE Mobile Number", type: "tel" }
+      { id: "de_mobile", label: "DE Mobile Number", type: "tel", mobilePrefix: "+256", mobileDigits: 9 }
     ],
     sections: [
       {

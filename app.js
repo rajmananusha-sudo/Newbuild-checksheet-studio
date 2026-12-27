@@ -944,9 +944,12 @@
     els.auditMeta.querySelectorAll("[data-meta]").forEach((input) => {
       const isPtwNumberPart = PTW_TEMPLATE_CONFIG[template.id] && ["country", "tsp_name", "ptw_serial"].includes(input.dataset.meta);
       const isIndusIdInput = isIndusIdField(template.siteFields.find((field) => field.id === input.dataset.meta));
+      const mobilePrefix = input.dataset.mobilePrefix || "";
+      const mobileDigits = Number(input.dataset.mobileDigits) || 9;
       const eventName = input.tagName === "SELECT" || isPtwNumberPart ? "change" : "input";
       input.addEventListener(eventName, () => {
         if (isIndusIdInput) input.value = input.value.toUpperCase().replace(/\s+/g, "");
+        if (mobilePrefix) input.value = extractMobileLocalDigits(input.value, mobilePrefix, mobileDigits);
         input.closest(".field-control")?.classList.remove("field-control-prefilled");
         updateMetaField(submission, input);
         if (isIndusIdInput) fetchRelatedPtwDocuments(submission);
@@ -1036,12 +1039,44 @@
     fetchRelatedPtwDocuments(submission);
   }
 
+  function extractMobileLocalDigits(value, prefix = "+256", maxDigits = 9) {
+    let digits = String(value || "").replace(/\D+/g, "");
+    const prefixDigits = String(prefix || "").replace(/\D+/g, "");
+    if (prefixDigits && digits.startsWith(prefixDigits) && digits.length > maxDigits) {
+      digits = digits.slice(prefixDigits.length);
+    }
+    if (digits.startsWith("0") && digits.length > maxDigits) {
+      digits = digits.slice(1);
+    }
+    return digits.slice(0, maxDigits);
+  }
+
+  function formatPrefixedMobile(value, prefix = "+256", maxDigits = 9) {
+    const local = extractMobileLocalDigits(value, prefix, maxDigits);
+    return local ? `${prefix}${local}` : "";
+  }
+
   function renderMetaField(field, value) {
     const type = field.type || "text";
     const required = field.required ? "required" : "";
     const readOnly = field.readOnly ? "readonly" : "";
     const indusId = isIndusIdField(field);
     if (type === "personnel") return renderPersonnelMetaField(field, value);
+    if (field.mobilePrefix) {
+      const maxDigits = Number(field.mobileDigits) || 9;
+      const localValue = extractMobileLocalDigits(value, field.mobilePrefix, maxDigits);
+      return `
+        <div class="field-control">
+          <label for="meta-${escapeAttr(field.id)}">${escapeHtml(field.label)}${
+            field.required ? " *" : ""
+          }</label>
+          <div class="phone-prefix-input">
+            <span class="phone-prefix-code" aria-hidden="true">${escapeHtml(field.mobilePrefix)}</span>
+            <input id="meta-${escapeAttr(field.id)}" data-meta="${escapeAttr(field.id)}" data-mobile-prefix="${escapeAttr(field.mobilePrefix)}" data-mobile-digits="${escapeAttr(maxDigits)}" type="tel" inputmode="numeric" maxlength="${escapeAttr(maxDigits)}" pattern="[0-9]{${escapeAttr(maxDigits)}}" value="${escapeAttr(localValue)}" placeholder="7XXXXXXXX" autocomplete="off" title="Enter exactly ${escapeAttr(maxDigits)} digits after ${escapeAttr(field.mobilePrefix)}" ${required} ${readOnly} />
+          </div>
+        </div>
+      `;
+    }
     if (type === "select") {
       const options = field.options || [];
       const isOther = Boolean(field.allowOther && value && !options.includes(value));
@@ -1152,6 +1187,8 @@
       const useOther = input.value === "__other__";
       if (otherInput) otherInput.classList.toggle("hidden", !useOther);
       submission.meta[fieldId] = useOther ? otherInput?.value || "" : input.value;
+    } else if (input.dataset.mobilePrefix) {
+      submission.meta[fieldId] = formatPrefixedMobile(input.value, input.dataset.mobilePrefix, Number(input.dataset.mobileDigits) || 9);
     } else {
       submission.meta[fieldId] = input.value;
     }
@@ -1876,7 +1913,10 @@
                     </label>
                     <label class="boq-field">
                       <span>Build Partner Representative Mobile Number</span>
-                      <input type="tel" data-boq-meta="boq_bp_rep_mobile" value="${escapeAttr(submission.meta?.boq_bp_rep_mobile || "")}" placeholder="Enter mobile number" />
+                      <div class="phone-prefix-input">
+                        <span class="phone-prefix-code" aria-hidden="true">+256</span>
+                        <input type="tel" data-boq-meta="boq_bp_rep_mobile" data-mobile-prefix="+256" data-mobile-digits="9" inputmode="numeric" maxlength="9" pattern="[0-9]{9}" value="${escapeAttr(extractMobileLocalDigits(submission.meta?.boq_bp_rep_mobile || "", "+256", 9))}" placeholder="7XXXXXXXX" autocomplete="off" title="Enter exactly 9 digits after +256" />
+                      </div>
                     </label>
                   </div>
                 ` : ""}
@@ -1976,7 +2016,13 @@
     els.checklistSections.querySelectorAll("[data-boq-meta]").forEach((input) => {
       input.addEventListener("input", () => {
         markSubmissionDraft(submission);
-        submission.meta[input.dataset.boqMeta] = input.value;
+        if (input.dataset.mobilePrefix) {
+          const maxDigits = Number(input.dataset.mobileDigits) || 9;
+          input.value = extractMobileLocalDigits(input.value, input.dataset.mobilePrefix, maxDigits);
+          submission.meta[input.dataset.boqMeta] = formatPrefixedMobile(input.value, input.dataset.mobilePrefix, maxDigits);
+        } else {
+          submission.meta[input.dataset.boqMeta] = input.value;
+        }
         persistActiveSubmission(false);
       });
     });
@@ -2560,6 +2606,14 @@
     submission.photoEvidence ||= {};
     if (migrateRelatedPtwPhotoEvidence(submission)) saveState();
 
+    if (submission.templateSnapshot.boqMode) {
+      submission.templateSnapshot.siteFields.forEach((field) => {
+        if (field.id === "qe_mobile" || field.id === "de_mobile") {
+          field.mobilePrefix = "+256";
+          field.mobileDigits = 9;
+        }
+      });
+    }
     submission.templateSnapshot.siteFields.forEach((field) => {
       if (field.type === "date" && !submission.meta[field.id]) {
         submission.meta[field.id] = submission.ptwTemplateMigrated
@@ -2567,10 +2621,15 @@
           : new Date().toISOString().slice(0, 10);
       } else if (field.type === "personnel") {
         submission.meta[field.id] = normalizePersonnelRows(submission.meta[field.id]);
+      } else if (field.mobilePrefix && submission.meta[field.id]) {
+        submission.meta[field.id] = formatPrefixedMobile(submission.meta[field.id], field.mobilePrefix, Number(field.mobileDigits) || 9);
       } else if (submission.meta[field.id] == null) {
         submission.meta[field.id] = "";
       }
     });
+    if (submission.templateSnapshot.boqMode && submission.meta.boq_bp_rep_mobile) {
+      submission.meta.boq_bp_rep_mobile = formatPrefixedMobile(submission.meta.boq_bp_rep_mobile, "+256", 9);
+    }
     syncGeneratedPtwNumber(submission);
 
     submission.templateSnapshot.sections.forEach((section) => {
@@ -3075,6 +3134,21 @@
       toast("Indus ID must use UG-, ZM-, or NG- followed by exactly 7 digits (for example, UG-1000023).");
       idInput?.focus();
       return false;
+    }
+    if (submission.templateSnapshot.boqMode) {
+      const mobileChecks = [
+        { id: "qe_mobile", label: "QE Mobile Number", selector: '[data-meta="qe_mobile"]' },
+        { id: "de_mobile", label: "DE Mobile Number", selector: '[data-meta="de_mobile"]' },
+        { id: "boq_bp_rep_mobile", label: "Build Partner Representative Mobile Number", selector: '[data-boq-meta="boq_bp_rep_mobile"]' }
+      ];
+      for (const check of mobileChecks) {
+        const raw = String(submission.meta[check.id] || "").trim();
+        if (raw && !/^\+256\d{9}$/.test(raw)) {
+          toast(`${check.label} must be +256 followed by exactly 9 digits.`);
+          document.querySelector(check.selector)?.focus();
+          return false;
+        }
+      }
     }
     return true;
   }
@@ -3839,6 +3913,8 @@
         otherLabel: field.otherLabel || "",
         required: Boolean(field.required),
         readOnly: Boolean(field.readOnly),
+        mobilePrefix: field.mobilePrefix || "",
+        mobileDigits: field.mobilePrefix ? (Number(field.mobileDigits) || 9) : 0,
         autoFillFromPrevious: Array.isArray(field.autoFillFromPrevious)
           ? field.autoFillFromPrevious.map(String).filter(Boolean)
           : []
@@ -4423,10 +4499,10 @@
       <div class="print-cover">
         <h1>${escapeHtml(template.name)}</h1>
         <div class="print-meta">
-          ${metaHeading}
+          ${template.boqMode ? "" : metaHeading}
           ${metaRows}
           <div><strong>Report Generated:</strong> ${escapeHtml(formatDateTime(new Date().toISOString()))}</div>
-          <div><strong>Draft Last Updated:</strong> ${escapeHtml(formatDateTime(submission.updatedAt))}</div>
+          ${template.boqMode ? "" : `<div><strong>Draft Last Updated:</strong> ${escapeHtml(formatDateTime(submission.updatedAt))}</div>`}
         </div>
       </div>
       ${printSummaryHtml}
