@@ -1822,7 +1822,6 @@ button svg,
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
-    filter: contrast(1.35) brightness(1.06);
   }
 }
 
@@ -1937,8 +1936,9 @@ button svg,
 }
 
 .boq-sign-img {
-  filter: contrast(1.35) brightness(1.06);
+  object-fit: contain;
   background: #ffffff;
+  padding: 6px;
 }
 
 @media (max-width: 720px) {

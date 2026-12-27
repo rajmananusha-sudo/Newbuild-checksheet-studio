@@ -2749,28 +2749,196 @@
     }
   }
 
-  function cleanSignatureCanvas(context, width, height) {
+  function cleanSignatureCanvas(canvas, context, width, height) {
     try {
       const imageData = context.getImageData(0, 0, width, height);
       const data = imageData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-        if (lum > 185) {
-          // Whiten light paper/shadows so signature looks clean and original on PDF
-          data[i] = 255;
-          data[i + 1] = 255;
-          data[i + 2] = 255;
+      const count = width * height;
+      const lum = new Float32Array(count);
+      const srcAlpha = new Uint8Array(count);
+      const isBlueOrColorInk = new Uint8Array(count);
+      for (let idx = 0; idx < count; idx += 1) {
+        const p = idx * 4;
+        const r = data[p];
+        const g = data[p + 1];
+        const b = data[p + 2];
+        const a = data[p + 3];
+        srcAlpha[idx] = a;
+        if (a < 24) {
+          lum[idx] = 255;
+          continue;
+        }
+        lum[idx] = 0.299 * r + 0.587 * g + 0.114 * b;
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        if (maxC - minC > 38 && (b > r + 18 || r > g + 28)) {
+          isBlueOrColorInk[idx] = 1;
+        }
+      }
+
+      // Integral image for fast local paper-background estimation (handles uneven shadows)
+      const stride = width + 1;
+      const integral = new Float64Array(stride * (height + 1));
+      for (let y = 0; y < height; y += 1) {
+        let rowSum = 0;
+        const rowOffset = (y + 1) * stride;
+        const prevRowOffset = y * stride;
+        const lumRow = y * width;
+        for (let x = 0; x < width; x += 1) {
+          rowSum += lum[lumRow + x];
+          integral[rowOffset + x + 1] = integral[prevRowOffset + x + 1] + rowSum;
+        }
+      }
+
+      const radius = Math.max(18, Math.round(Math.min(width, height) * 0.06));
+      const mask = new Uint8Array(count);
+      const alphaOut = new Uint8Array(count);
+      const lowDiff = 22;
+      const highDiff = 46;
+
+      for (let y = 0; y < height; y += 1) {
+        const y0 = Math.max(0, y - radius);
+        const y1 = Math.min(height, y + radius + 1);
+        const topRow = y0 * stride;
+        const botRow = y1 * stride;
+        for (let x = 0; x < width; x += 1) {
+          const idx = y * width + x;
+          if (srcAlpha[idx] < 24) continue;
+          const x0 = Math.max(0, x - radius);
+          const x1 = Math.min(width, x + radius + 1);
+          const area = (x1 - x0) * (y1 - y0);
+          const bg = (integral[botRow + x1] - integral[topRow + x1] - integral[botRow + x0] + integral[topRow + x0]) / area;
+          // Ignore very dark non-paper regions (e.g. desk/shadow borders)
+          if (bg < 90) continue;
+          const diff = bg - lum[idx];
+          const isInk = diff > lowDiff || (isBlueOrColorInk[idx] && diff > 10);
+          if (!isInk) continue;
+          mask[idx] = 1;
+          if (diff >= highDiff) {
+            alphaOut[idx] = 255;
+          } else {
+            const effectiveDiff = isBlueOrColorInk[idx] ? Math.max(diff, 28) : diff;
+            const norm = Math.max(0, Math.min(1, (effectiveDiff - lowDiff) / (highDiff - lowDiff)));
+            alphaOut[idx] = Math.round(90 + norm * 165);
+          }
+        }
+      }
+
+      // Despeckle pass: remove isolated black dots / paper dust
+      const cleanMask = new Uint8Array(count);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const idx = y * width + x;
+          if (!mask[idx]) continue;
+          let neighbors = 0;
+          for (let dy = -1; dy <= 1; dy += 1) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= height) continue;
+            for (let dx = -1; dx <= 1; dx += 1) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = x + dx;
+              if (nx < 0 || nx >= width) continue;
+              if (mask[ny * width + nx]) neighbors += 1;
+            }
+          }
+          if (neighbors >= 2) cleanMask[idx] = 1;
+        }
+      }
+
+      // Remove solid dark desk/table borders and shadows touching the photo edges
+      const visited = new Uint8Array(count);
+      const queue = new Int32Array(count);
+      let qHead = 0, qTail = 0;
+      const trySeedBorder = (x, y) => {
+        const idx = y * width + x;
+        if (!cleanMask[idx] || visited[idx]) return;
+        // Only seed border pixels that are part of a solid dark block (not a thin pen stroke)
+        let darkCount = 0;
+        for (let dy = -1; dy <= 1; dy += 1) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= width) continue;
+            if (lum[ny * width + nx] < 95) darkCount += 1;
+          }
+        }
+        if (darkCount >= 5) {
+          visited[idx] = 1;
+          queue[qTail++] = idx;
+        }
+      };
+      for (let x = 0; x < width; x += 1) {
+        trySeedBorder(x, 0);
+        trySeedBorder(x, height - 1);
+      }
+      for (let y = 0; y < height; y += 1) {
+        trySeedBorder(0, y);
+        trySeedBorder(width - 1, y);
+      }
+      while (qHead < qTail) {
+        const cur = queue[qHead++];
+        cleanMask[cur] = 0;
+        const cy = Math.floor(cur / width);
+        const cx = cur - cy * width;
+        if (cx > 0) { const n = cur - 1; if (cleanMask[n] && !visited[n]) { visited[n] = 1; queue[qTail++] = n; } }
+        if (cx + 1 < width) { const n = cur + 1; if (cleanMask[n] && !visited[n]) { visited[n] = 1; queue[qTail++] = n; } }
+        if (cy > 0) { const n = cur - width; if (cleanMask[n] && !visited[n]) { visited[n] = 1; queue[qTail++] = n; } }
+        if (cy + 1 < height) { const n = cur + width; if (cleanMask[n] && !visited[n]) { visited[n] = 1; queue[qTail++] = n; } }
+      }
+
+      // Compute tight bounding box of remaining signature ink
+      let keptPixels = 0;
+      let minX = width, minY = height, maxX = -1, maxY = -1;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const idx = y * width + x;
+          if (!cleanMask[idx]) continue;
+          keptPixels += 1;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+
+      if (keptPixels < 20) return canvas;
+
+      // Render only the signature strokes onto a completely blank (transparent) background
+      for (let idx = 0; idx < count; idx += 1) {
+        const p = idx * 4;
+        if (!cleanMask[idx]) {
+          data[p] = 255;
+          data[p + 1] = 255;
+          data[p + 2] = 255;
+          data[p + 3] = 0;
         } else {
-          // Gently darken and sharpen ink strokes while keeping original color tone
-          const factor = Math.max(0.25, (lum / 185) * 0.72);
-          data[i] = Math.round(data[i] * factor);
-          data[i + 1] = Math.round(data[i + 1] * factor);
-          data[i + 2] = Math.round(data[i + 2] * factor);
+          // Keep original pen color tone, slightly deepened for crisp PDF print
+          const darken = 0.78;
+          data[p] = Math.round(data[p] * darken);
+          data[p + 1] = Math.round(data[p + 1] * darken);
+          data[p + 2] = Math.round(data[p + 2] * darken);
+          data[p + 3] = alphaOut[idx];
         }
       }
       context.putImageData(imageData, 0, 0);
+
+      // Auto-crop excessive blank space around the signature with clean padding
+      const pad = 16;
+      const cx = Math.max(0, minX - pad);
+      const cy = Math.max(0, minY - pad);
+      const cw = Math.min(width - cx, maxX - minX + 1 + pad * 2);
+      const ch = Math.min(height - cy, maxY - minY + 1 + pad * 2);
+      if (cw > 20 && ch > 20 && (cw < width * 0.92 || ch < height * 0.92)) {
+        const cropped = document.createElement("canvas");
+        cropped.width = cw;
+        cropped.height = ch;
+        cropped.getContext("2d").drawImage(canvas, cx, cy, cw, ch, 0, 0, cw, ch);
+        return cropped;
+      }
+      return canvas;
     } catch {
-      // Ignore if canvas pixel access is unavailable.
+      return canvas;
     }
   }
 
@@ -2797,9 +2965,10 @@
           canvas.height = height;
           const context = canvas.getContext("2d");
           context.drawImage(image, 0, 0, width, height);
-          if (isSignature) cleanSignatureCanvas(context, width, height);
+          const outputCanvas = isSignature ? cleanSignatureCanvas(canvas, context, width, height) : canvas;
           if (!skipStamp) drawPhotoStamp(context, width, height, capturedAt, location);
-          storePhotoRecord(canvas.toDataURL("image/jpeg", 0.72), location, capturedAt).then(resolve).catch(reject);
+          const dataUrl = isSignature ? outputCanvas.toDataURL("image/png") : outputCanvas.toDataURL("image/jpeg", 0.72);
+          storePhotoRecord(dataUrl, location, capturedAt).then(resolve).catch(reject);
         };
         image.onerror = () => {
           storePhotoRecord(originalSrc, location, capturedAt).then(resolve).catch(reject);
