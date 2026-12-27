@@ -1401,12 +1401,10 @@
         .join("");
     }
     if (submission.templateSnapshot.boqMode) {
-      const totals = getBoqTotals(submission);
+      const stats = getStats(submission);
       return [
-        ["Lines Filled", `${totals.filled}/${totals.total}`],
-        ["Material (18% Base)", formatBoqMoney(totals.materialGrid)],
-        ["Installation Labour (18%)", formatBoqMoney(totals.labourGrid)],
-        ["Grand Total", formatBoqMoney(totals.grandGrid)]
+        ["Lines Filled", `${stats.ok}/${stats.total}`],
+        ["Uploads", stats.photos]
       ]
         .map(([label, value]) => `
           <div class="summary-item">
@@ -1661,7 +1659,6 @@
     }
     const spec = getBoqEffectiveItem(item, response);
     if (item.boqAutoLabour) {
-      const totals = getBoqTotals(submission);
       return `
         <article class="boq-item boq-item-auto" data-section-id="${escapeAttr(section.id)}" data-item-id="${escapeAttr(item.id)}" data-boq-auto="true">
           <div class="boq-item-header">
@@ -1674,17 +1671,9 @@
               <span class="tag pdf-ready-tag">Auto Calculated (18% of S.No 4–57)</span>
             </div>
           </div>
-          <div class="boq-labour-grid">
-            <div class="boq-field boq-amount-field">
-              <span>Approved Labour Amount</span>
-              <output data-boq-labour-effective>${escapeHtml(formatBoqMoney(totals.labourGrid))}</output>
-            </div>
-          </div>
         </article>
       `;
     }
-    const qtyGrid = parseBoqNumber(response.boqQtyGrid);
-    const amount = qtyGrid * spec.unitPrice;
     return `
       <article class="boq-item" data-section-id="${escapeAttr(section.id)}" data-item-id="${escapeAttr(item.id)}">
         <div class="boq-item-header">
@@ -1695,15 +1684,14 @@
           <div class="boq-meta-pills">
             <span class="boq-code-badge" data-boq-code-badge>${escapeHtml(spec.code)}</span>
             <span class="tag" data-boq-uom>UOM: ${escapeHtml(spec.uom)}</span>
-            <span class="tag" data-boq-price>Price: ${escapeHtml(formatBoqMoney(spec.unitPrice))}</span>
             <span class="tag">Validate: ${escapeHtml(item.boqValidateBy || "-")}</span>
           </div>
         </div>
         ${Array.isArray(item.boqOptions) && item.boqOptions.length ? `
           <div class="boq-option-box">
-            <select data-boq-field="boqCode" aria-label="Select Item Code">
+            <select data-boq-field="boqCode" aria-label="Select Item Description">
               ${item.boqOptions.map((opt) => `
-                <option value="${escapeAttr(opt.code)}" ${response.boqCode === opt.code ? "selected" : ""}>${escapeHtml(opt.code)} — ${escapeHtml(opt.description)} (${escapeHtml(formatBoqMoney(opt.unitPrice))} / ${escapeHtml(opt.uom)})</option>
+                <option value="${escapeAttr(opt.code)}" ${response.boqCode === opt.code ? "selected" : ""}>${escapeHtml(opt.description)}</option>
               `).join("")}
             </select>
           </div>
@@ -1713,10 +1701,6 @@
             <span>Qty by Grid Partner</span>
             <input type="number" min="0" step="any" inputmode="decimal" data-boq-field="boqQtyGrid" value="${escapeAttr(response.boqQtyGrid ?? "")}" placeholder="0" />
           </label>
-          <div class="boq-field boq-amount-field">
-            <span>Line Amount</span>
-            <output data-boq-amount>${escapeHtml(formatBoqMoney(amount))}</output>
-          </div>
           <label class="boq-field">
             <span>Remarks (optional)</span>
             <input type="text" data-boq-field="remarks" value="${escapeAttr(response.remarks || "")}" placeholder="Remarks" />
@@ -1884,13 +1868,25 @@
               <div class="photo-requirement" data-photo-id="${escapeAttr(requirement.id)}">
                 <h4>${escapeHtml(requirement.title)}</h4>
                 ${requirement.requirement ? `<p class="checkpoint-criteria">${escapeHtml(requirement.requirement)}</p>` : ""}
+                ${requirement.id === "boq-sign-build-partner" ? `
+                  <div class="boq-sign-fields">
+                    <label class="boq-field">
+                      <span>Build Partner Representative Name</span>
+                      <input type="text" data-boq-meta="boq_bp_rep_name" value="${escapeAttr(submission.meta?.boq_bp_rep_name || "")}" placeholder="Enter representative name" />
+                    </label>
+                    <label class="boq-field">
+                      <span>Build Partner Representative Mobile Number</span>
+                      <input type="tel" data-boq-meta="boq_bp_rep_mobile" value="${escapeAttr(submission.meta?.boq_bp_rep_mobile || "")}" placeholder="Enter mobile number" />
+                    </label>
+                  </div>
+                ` : ""}
                 ${relatedPtwActivity ? renderRelatedPtwCapture(submission, evidence, relatedPtwActivity) : requirement.descriptionLabel ? `
                   <label class="photo-description-control">
                     <span>${escapeHtml(requirement.descriptionLabel)}</span>
                     <textarea data-photo-description="${escapeAttr(requirement.id)}" placeholder="Write ${escapeAttr(requirement.descriptionLabel.toLowerCase())}">${escapeHtml(evidence.description || "")}</textarea>
                   </label>
                 ` : ""}
-                ${relatedPtwActivity ? "" : renderPhotoUploader("requirement", requirement.id, evidence.photos || [], requirement.limit || photoLimit, Boolean(template.boqMode))}
+                ${relatedPtwActivity ? "" : renderPhotoUploader("requirement", requirement.id, evidence.photos || [], requirement.limit || photoLimit, Boolean(template.boqMode), requirement.id === "boq-sign-build-partner")}
               </div>
             `;
           }).join("")}
@@ -1941,7 +1937,7 @@
     `;
   }
 
-  function renderPhotoUploader(scope, id, photos, limit = PHOTO_LIMIT, plainUpload = false) {
+  function renderPhotoUploader(scope, id, photos, limit = PHOTO_LIMIT, plainUpload = false, isSignature = false) {
     const remaining = Math.max(0, limit - photos.length);
     return `
       <div class="photo-uploader" data-photo-scope="${escapeAttr(scope)}" data-photo-key="${escapeAttr(id)}">
@@ -1962,7 +1958,7 @@
               (photo, index) => `
                 <div class="photo-tile">
                   <div class="photo-image-frame">
-                    <img data-photo-ref="${escapeAttr(getPhotoStorageKey(photo))}" src="${escapeAttr(getPhotoRenderSrc(photo))}" alt="Captured evidence photo" />
+                    <img class="${isSignature ? "boq-sign-img" : ""}" data-photo-ref="${escapeAttr(getPhotoStorageKey(photo))}" src="${escapeAttr(getPhotoRenderSrc(photo))}" alt="Captured evidence photo" />
                   </div>
                   <div class="photo-toolbar">
                     <button type="button" data-remove-photo="${index}" title="Remove photo" aria-label="Remove photo">&times;</button>
@@ -1977,6 +1973,14 @@
   }
 
   function bindChecklistEvents(submission) {
+    els.checklistSections.querySelectorAll("[data-boq-meta]").forEach((input) => {
+      input.addEventListener("input", () => {
+        markSubmissionDraft(submission);
+        submission.meta[input.dataset.boqMeta] = input.value;
+        persistActiveSubmission(false);
+      });
+    });
+
     els.checklistSections.querySelectorAll("[data-boq-field]").forEach((input) => {
       input.addEventListener(input.tagName === "SELECT" ? "change" : "input", () => {
         const row = input.closest("[data-item-id]");
@@ -2673,9 +2677,10 @@
         return;
       }
     }
+    const isSignature = key === "boq-sign-build-partner";
     for (const file of selected) {
       try {
-        photos.push(await fileToPhoto(file, location, skipGeoTag));
+        photos.push(await fileToPhoto(file, location, skipGeoTag, isSignature));
       } catch (error) {
         alert(error.message || "Could not store this photo.");
       }
@@ -2685,7 +2690,32 @@
     }
   }
 
-  function fileToPhoto(file, location, skipStamp = false) {
+  function cleanSignatureCanvas(context, width, height) {
+    try {
+      const imageData = context.getImageData(0, 0, width, height);
+      const data = imageData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        if (lum > 185) {
+          // Whiten light paper/shadows so signature looks clean and original on PDF
+          data[i] = 255;
+          data[i + 1] = 255;
+          data[i + 2] = 255;
+        } else {
+          // Gently darken and sharpen ink strokes while keeping original color tone
+          const factor = Math.max(0.25, (lum / 185) * 0.72);
+          data[i] = Math.round(data[i] * factor);
+          data[i + 1] = Math.round(data[i + 1] * factor);
+          data[i + 2] = Math.round(data[i + 2] * factor);
+        }
+      }
+      context.putImageData(imageData, 0, 0);
+    } catch {
+      // Ignore if canvas pixel access is unavailable.
+    }
+  }
+
+  function fileToPhoto(file, location, skipStamp = false, isSignature = false) {
     return new Promise((resolve, reject) => {
       if (!file.type.startsWith("image/")) {
         reject(new Error("Only image files can be uploaded."));
@@ -2708,6 +2738,7 @@
           canvas.height = height;
           const context = canvas.getContext("2d");
           context.drawImage(image, 0, 0, width, height);
+          if (isSignature) cleanSignatureCanvas(context, width, height);
           if (!skipStamp) drawPhotoStamp(context, width, height, capturedAt, location);
           storePhotoRecord(canvas.toDataURL("image/jpeg", 0.72), location, capturedAt).then(resolve).catch(reject);
         };
@@ -3633,9 +3664,7 @@
       : submission.templateSnapshot.boqMode
         ? [
             ["Filled", `${stats.ok}/${stats.total}`],
-            ["Labour (18%)", formatBoqMoney(stats.boqTotals.labourEffective)],
-            ["Grand Total", formatBoqMoney(stats.boqTotals.grandEffective)],
-            ["Photos", stats.photos]
+            ["Uploads", stats.photos]
           ]
       : (submission.templateId === "tpl-rfai-snags-checklist" || submission.templateSnapshot.snagListMode)
         ? [
@@ -4256,6 +4285,36 @@
       ? await Promise.all(
           template.photoRequirements.map(async (requirement) => {
             const evidence = getPhotoEvidence(submission, requirement.id);
+            if (template.boqMode && requirement.id === "boq-site-grid-design") {
+              const firstPhoto = (evidence.photos || [])[0];
+              const src = firstPhoto ? await resolvePhotoSrc(firstPhoto) : "";
+              return `
+                <div class="print-photo-group print-boq-design-group">
+                  <h2>${escapeHtml(requirement.title)}</h2>
+                  ${src ? `<div class="photo-image-frame"><img src="${escapeAttr(src)}" alt="Site Grid Design" /></div>` : "<p>No design uploaded.</p>"}
+                </div>
+              `;
+            }
+            if (template.boqMode && requirement.id === "boq-sign-build-partner") {
+              const firstPhoto = (evidence.photos || [])[0];
+              const src = firstPhoto ? await resolvePhotoSrc(firstPhoto) : "";
+              const repName = String(submission.meta?.boq_bp_rep_name || "").trim() || "-";
+              const repMobile = String(submission.meta?.boq_bp_rep_mobile || "").trim() || "-";
+              return `
+                <div class="print-photo-group print-boq-sign-group">
+                  <h2>${escapeHtml(requirement.title)}</h2>
+                  <div class="print-boq-sign-box">
+                    <div class="print-boq-sign-meta">
+                      <div><strong>Representative Name:</strong> ${escapeHtml(repName)}</div>
+                      <div><strong>Mobile Number:</strong> ${escapeHtml(repMobile)}</div>
+                    </div>
+                    <div class="print-boq-sign-frame">
+                      ${src ? `<img src="${escapeAttr(src)}" alt="Build Partner Signature" />` : "<span>No signature</span>"}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }
             const descriptionHtml = evidence.description?.trim()
               ? `<p><strong>${escapeHtml(requirement.descriptionLabel || "Description")}:</strong> ${escapeHtml(evidence.description)}</p>`
               : "";

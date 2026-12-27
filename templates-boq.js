@@ -636,7 +636,7 @@
   const gridBoqTemplate = {
     id: "tpl-grid-boq",
     name: "Grid BOQ",
-    schemaVersion: 2,
+    schemaVersion: 3,
     boqMode: true,
     revision: "Embedded",
     source: "Grid BOQ.xlsx",
@@ -645,6 +645,7 @@
     siteFieldsHeading: "Basic Details",
     siteFields: [
       { id: "indus_id", label: "Indus ID", type: "text", required: true },
+      { id: "filling_date", label: "Date of Filling", type: "date", required: true },
       { id: "country", label: "Country", type: "select", options: ["Uganda", "Zambia", "Nigeria"], required: true },
       {
         id: "site_name",
@@ -669,7 +670,7 @@
     ],
     photoRequirements: [
       { id: "boq-site-grid-design", title: "Upload Site Grid Design", requirement: "", limit: 1 },
-      { id: "boq-sign-build-partner", title: "Sign of Build Partner", requirement: "", limit: 1 }
+      { id: "boq-sign-build-partner", title: "Sign of Build Partner", requirement: "", limit: 1, boqSignature: true }
     ]
   };
 
