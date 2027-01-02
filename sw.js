@@ -1,18 +1,18 @@
-const CACHE_NAME = "indus-africa-checksheets-v77";
+const CACHE_NAME = "indus-africa-checksheets-v78";
 const APP_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20261227-grid-boq-v77",
-  "./templates.js?v=20261227-grid-boq-v77",
-  "./templates-extra.js?v=20261227-grid-boq-v77",
-  "./templates-hoto.js?v=20261227-grid-boq-v77",
-  "./templates-boq.js?v=20261227-grid-boq-v77",
-  "./backend-config.js?v=20261227-grid-boq-v77",
-  "./app.js?v=20261227-grid-boq-v77",
+  "./styles.css?v=20270102-boq-suite-v78",
+  "./templates.js?v=20270102-boq-suite-v78",
+  "./templates-extra.js?v=20270102-boq-suite-v78",
+  "./templates-hoto.js?v=20270102-boq-suite-v78",
+  "./templates-boq.js?v=20270102-boq-suite-v78",
+  "./backend-config.js?v=20270102-boq-suite-v78",
+  "./app.js?v=20270102-boq-suite-v78",
   "./vendor/html2pdf.bundle.min.js?v=0.14.0",
   "./manifest.webmanifest",
   "./icon.svg",
-  "./icon.svg?v=20261227-grid-boq-v77"
+  "./icon.svg?v=20270102-boq-suite-v78"
 ];
 
 self.addEventListener("install", (event) => {

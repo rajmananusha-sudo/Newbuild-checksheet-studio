@@ -2047,3 +2047,122 @@ button svg,
   border: 0;
   box-shadow: none;
 }
+
+.boq-rfai-banner {
+  margin: 0 20px 12px;
+  padding: 10px 14px;
+  border: 1px solid #f59e0b;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.boq-rfai-banner-info {
+  border-color: var(--teal-border);
+  background: var(--teal-soft);
+  color: var(--brand-navy);
+}
+
+.boq-rfai-details {
+  margin-top: 6px;
+}
+
+.boq-rfai-details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.boq-rfai-details ul {
+  margin: 6px 0 0 18px;
+  padding: 0;
+  font-size: 12px;
+}
+
+.boq-bp-rule-box {
+  max-width: 280px;
+}
+
+.boq-bp-rule-box select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.boq-item-bp-off {
+  background: #f8fafc;
+  opacity: 0.88;
+}
+
+.boq-additional-picker {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(240px, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #f8fafc;
+}
+
+.boq-additional-picker select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.boq-add-btn {
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.boq-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.boq-cat-existing { background: #e0f2fe; color: #0369a1; }
+.boq-cat-new { background: #dcfce7; color: #166534; }
+.boq-cat-non-code { background: #fef3c7; color: #92400e; }
+
+.boq-empty-note {
+  margin: 0;
+  padding: 16px 20px;
+  color: var(--slate);
+  font-size: 13px;
+}
+
+.print-boq-subhead {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #0b2f40;
+}
+
+@media (max-width: 780px) {
+  .boq-additional-picker {
+    grid-template-columns: 1fr;
+  }
+}

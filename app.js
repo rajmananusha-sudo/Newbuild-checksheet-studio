@@ -160,7 +160,7 @@
       workstream: "",
       templateIds: ["tpl-ptw-height", "tpl-ptw-electrical", "tpl-ptw-excavation"]
     },
-    { function: "New Build", team: "BOQ", workstream: "", templateIds: ["tpl-grid-boq"] },
+    { function: "New Build", team: "BOQ", workstream: "", templateIds: ["tpl-grid-boq", "tpl-foundation-boq", "tpl-rfai-boq", "tpl-fat-boq"] },
     { function: "O&M", team: "", workstream: "", templateIds: ["tpl-airtel-hoto-checklist"] }
   ];
   const QA_WORKSTREAMS = ["Casting", "RFAI", "FAT", "Grid"];
@@ -962,6 +962,16 @@
           if (status) status.textContent = metadataPrefillMessage(result);
           persistActiveSubmission(false);
           renderSidebar();
+          if (submission.templateSnapshot.boqFatMode) {
+            els.checklistSections.innerHTML = [
+              ...template.sections.map((section) => renderSection(section, submission)),
+              renderPhotoDocumentation(template, submission)
+            ].join("");
+            bindChecklistEvents(submission);
+            renderAuditSummary(submission);
+            renderSidebar();
+            refreshIcons();
+          }
           fetchRelatedPtwDocuments(submission);
         });
       }
@@ -1561,7 +1571,24 @@
         </section>
       `;
     }
-    const checkpointCount = section.items.filter((item) => !item.commentOnly).length;
+    const isBoq = Boolean(submission.templateSnapshot.boqMode);
+    const rfaiExclusion = isBoq && submission.templateSnapshot.boqFatMode
+      ? getRfaiFilledItemsForIndusId(submission)
+      : { matchedCount: 0, indusId: "", excludedIds: new Set(), excludedItems: [] };
+    const visibleItems = rfaiExclusion.excludedIds.size
+      ? section.items.filter((item) => !rfaiExclusion.excludedIds.has(String(item.id)))
+      : section.items;
+    const checkpointCount = visibleItems.filter((item) => !item.commentOnly).length;
+    const exclusionBanner = isBoq && submission.templateSnapshot.boqFatMode
+      ? (rfaiExclusion.excludedItems.length
+          ? `<div class="boq-rfai-banner">
+              <strong>Matched RFAI BOQ (${escapeHtml(rfaiExclusion.indusId)}):</strong> ${rfaiExclusion.excludedItems.length} item${rfaiExclusion.excludedItems.length === 1 ? "" : "s"} already filled in RFAI BOQ ${rfaiExclusion.excludedItems.length === 1 ? "has" : "have"} been removed from FAT BOQ.
+              <details class="boq-rfai-details"><summary>View removed RFAI items (${rfaiExclusion.excludedItems.length})</summary><ul>${rfaiExclusion.excludedItems.map((it) => `<li><strong>${escapeHtml(it.id)}</strong> — ${escapeHtml(it.description)} (Qty: ${escapeHtml(it.qty)})</li>`).join("")}</ul></details>
+            </div>`
+          : (rfaiExclusion.indusId && rfaiExclusion.matchedCount
+              ? `<div class="boq-rfai-banner boq-rfai-banner-info">Matched RFAI BOQ (${escapeHtml(rfaiExclusion.indusId)}), no filled items to remove.</div>`
+              : (rfaiExclusion.indusId ? `<div class="boq-rfai-banner boq-rfai-banner-info">No saved RFAI BOQ found for ${escapeHtml(rfaiExclusion.indusId)} — showing all FAT BOQ items.</div>` : "")))
+      : "";
     return `
       <section class="section-block">
         <div class="section-title">
@@ -1569,14 +1596,16 @@
             <h3>${escapeHtml(section.title)}</h3>
             ${section.description ? `<p>${escapeHtml(section.description)}</p>` : ""}
           </div>
-          ${checkpointCount ? `<span class="tag">${checkpointCount} checkpoints</span>` : ""}
+          ${checkpointCount ? `<span class="tag">${checkpointCount} ${isBoq ? "items" : "checkpoints"}</span>` : ""}
         </div>
+        ${exclusionBanner}
         <div class="checkpoint-list">
-          ${submission.templateSnapshot.boqMode
-            ? section.items.map((item) => renderBoqItem(section, item, submission)).join("")
-            : section.items.map((item) => renderCheckpoint(section, item, submission)).join("")}
+          ${isBoq
+            ? (visibleItems.length ? visibleItems.map((item) => renderBoqItem(section, item, submission)).join("") : `<p class="boq-empty-note">All standard items were already filled in RFAI BOQ. Use Additional Line Items below if needed.</p>`)
+            : visibleItems.map((item) => renderCheckpoint(section, item, submission)).join("")}
         </div>
       </section>
+      ${isBoq && submission.templateSnapshot.boqFatMode ? renderFatAdditionalSection(submission) : ""}
     `;
   }
 
@@ -1615,8 +1644,132 @@
     };
   }
 
+  const BOQ_ADDITIONAL_LABELS = {
+    existing: "Existing Item",
+    new: "New Item",
+    "non-code": "Non Code Based"
+  };
+
+  function getBoqAdditionalItems(submission) {
+    if (!Array.isArray(submission.boqAdditionalItems)) submission.boqAdditionalItems = [];
+    return submission.boqAdditionalItems;
+  }
+
+  function getRfaiFilledItemsForIndusId(submission) {
+    const indusId = String(getSubmissionIndusId(submission) || "").trim().toUpperCase();
+    const excludedIds = new Set();
+    const excludedItems = [];
+    if (!submission?.templateSnapshot?.boqFatMode || !indusId) {
+      return { matchedCount: 0, indusId, excludedIds, excludedItems };
+    }
+    const rfaiMatches = state.submissions.filter((candidate) => {
+      if (!candidate || candidate.id === submission.id) return false;
+      if (candidate.templateId !== "tpl-rfai-boq") return false;
+      return String(getSubmissionIndusId(candidate) || "").trim().toUpperCase() === indusId;
+    });
+    const templateItems = submission.templateSnapshot.sections.flatMap((section) => section.items);
+    const itemById = new Map(templateItems.map((it) => [String(it.id), it]));
+    rfaiMatches.forEach((rfaiSub) => {
+      const responses = rfaiSub.itemResponses || {};
+      Object.entries(responses).forEach(([itemId, resp]) => {
+        if (!resp || excludedIds.has(String(itemId))) return;
+        const item = itemById.get(String(itemId));
+        if (item?.boqBpSuppliedRule && resp.boqBpSupplied !== "Yes") return;
+        const rawQty = String(resp.boqQtyGrid ?? "").trim();
+        if (!rawQty || parseBoqNumber(rawQty) <= 0) return;
+        excludedIds.add(String(itemId));
+        const spec = item ? getBoqEffectiveItem(item, resp) : { description: itemId };
+        excludedItems.push({ id: String(itemId), description: spec.description, qty: rawQty });
+      });
+    });
+    return { matchedCount: rfaiMatches.length, indusId, excludedIds, excludedItems };
+  }
+
+  function renderFatAdditionalItemRow(entry, index) {
+    const catLabel = BOQ_ADDITIONAL_LABELS[entry.category] || "Additional";
+    return `
+      <article class="boq-item boq-additional-row" data-boq-add-uid="${escapeAttr(entry.uid)}">
+        <div class="boq-item-header">
+          <div class="boq-item-title-group">
+            <span class="checkpoint-id">A${index + 1}</span>
+            <h4>${escapeHtml(entry.description)}</h4>
+          </div>
+          <div class="boq-meta-pills">
+            <span class="tag boq-cat-tag boq-cat-${escapeAttr(entry.category)}">${escapeHtml(catLabel)}</span>
+            ${entry.code ? `<span class="boq-code-badge">${escapeHtml(entry.code)}</span>` : ""}
+            <span class="tag">UOM: ${escapeHtml(entry.uom || "Each")}</span>
+            <span class="tag">Validate: ${escapeHtml(entry.validateBy || "DE")}</span>
+            <button type="button" class="boq-remove-btn" data-boq-add-remove="${escapeAttr(entry.uid)}" title="Remove item" aria-label="Remove item">&times;</button>
+          </div>
+        </div>
+        <div class="boq-qty-grid">
+          <label class="boq-field">
+            <span>Qty</span>
+            <input type="number" min="0" step="any" inputmode="decimal" data-boq-add-field="qty" value="${escapeAttr(entry.qty ?? "")}" placeholder="0" />
+          </label>
+          <label class="boq-field">
+            <span>Remarks (optional)</span>
+            <input type="text" data-boq-add-field="remarks" value="${escapeAttr(entry.remarks || "")}" placeholder="Remarks" />
+          </label>
+        </div>
+      </article>
+    `;
+  }
+
+  function buildAdditionalItemOptionsHtml(category) {
+    const catalog = window.BOQ_ADDITIONAL_CATALOG || {};
+    const list = Array.isArray(catalog[category]) ? catalog[category] : [];
+    return `<option value="">Select item to add...</option>` + list.map((it) => {
+      const prefix = it.sourceGroup ? `[${it.sourceGroup}] ` : "";
+      const label = `${prefix}${it.description} (${it.uom || "Each"})`;
+      return `<option value="${escapeAttr(it.key)}">${escapeHtml(label)}</option>`;
+    }).join("");
+  }
+
+  function renderFatAdditionalSection(submission) {
+    const added = getBoqAdditionalItems(submission);
+    return `
+      <section class="section-block boq-additional-section" data-boq-additional-section>
+        <div class="section-title">
+          <div>
+            <h3>Additional Line Items</h3>
+            <p>Select a category and add individual items as required.</p>
+          </div>
+          <span class="tag" data-boq-add-count>${added.length} added</span>
+        </div>
+        <div class="boq-additional-picker">
+          <label class="boq-field">
+            <span>Category</span>
+            <select data-boq-add-category aria-label="Additional item category">
+              <option value="existing">1) Existing Items Addition (Foundation / RFAI)</option>
+              <option value="new">2) New Items Addition</option>
+              <option value="non-code">3) Non Code Based Addition</option>
+            </select>
+          </label>
+          <label class="boq-field boq-additional-item-field">
+            <span>Select Line Item</span>
+            <select data-boq-add-item aria-label="Select additional line item">
+              ${buildAdditionalItemOptionsHtml("existing")}
+            </select>
+          </label>
+          <button type="button" class="primary-button boq-add-btn" data-boq-add-btn>+ Add Item</button>
+        </div>
+        <div class="checkpoint-list" data-boq-additional-list>
+          ${added.length ? added.map((entry, idx) => renderFatAdditionalItemRow(entry, idx)).join("") : `<p class="boq-empty-note">No additional line items added yet.</p>`}
+        </div>
+      </section>
+    `;
+  }
+
   function getBoqTotals(submission) {
-    const items = submission.templateSnapshot.sections.flatMap((section) => section.items);
+    const allItems = submission.templateSnapshot.sections.flatMap((section) => section.items);
+    const rfaiExcluded = submission.templateSnapshot.boqFatMode
+      ? getRfaiFilledItemsForIndusId(submission).excludedIds
+      : new Set();
+    const items = rfaiExcluded.size
+      ? allItems.filter((item) => !rfaiExcluded.has(String(item.id)))
+      : allItems;
+    const hasAutoLabour = items.some((item) => item.boqAutoLabour);
     let materialGrid = 0;
     let materialQe = 0;
     let materialDe = 0;
@@ -1625,6 +1778,8 @@
     let nonMaterialGrid = 0;
     let nonMaterialQe = 0;
     let nonMaterialDe = 0;
+    let additionalTotal = 0;
+    let additionalFilled = 0;
     let filled = 0;
     let total = 0;
     let labourRate = 0.18;
@@ -1636,6 +1791,7 @@
       }
       total += 1;
       const response = getItemResponse(submission, item.id);
+      if (item.boqBpSuppliedRule && response.boqBpSupplied !== "Yes") return;
       const spec = getBoqEffectiveItem(item, response);
       const hasGrid = String(response.boqQtyGrid ?? "").trim() !== "";
       const hasQe = String(response.boqQtyQe ?? "").trim() !== "";
@@ -1665,27 +1821,42 @@
       }
     });
 
-    const labourGrid = materialGrid * labourRate;
-    const labourQe = materialQe * labourRate;
-    const labourDe = materialDe * labourRate;
-    const labourEffective = materialEffective * labourRate;
+    const additionalItems = submission.templateSnapshot.boqFatMode ? getBoqAdditionalItems(submission) : [];
+    additionalItems.forEach((entry) => {
+      const hasQty = String(entry.qty ?? "").trim() !== "";
+      if (hasQty) additionalFilled += 1;
+      const qty = hasQty ? parseBoqNumber(entry.qty) : 0;
+      const price = entry.hasPrice !== false ? (Number(entry.unitPrice) || 0) : 0;
+      additionalTotal += qty * price;
+    });
+
+    const effectiveRate = hasAutoLabour ? labourRate : 0;
+    const labourGrid = materialGrid * effectiveRate;
+    const labourQe = materialQe * effectiveRate;
+    const labourDe = materialDe * effectiveRate;
+    const labourEffective = materialEffective * effectiveRate;
 
     return {
-      filled,
-      total,
-      labourRate,
+      filled: filled + additionalFilled,
+      total: total + additionalItems.length,
+      hasAutoLabour,
+      labourRate: effectiveRate,
       materialGrid,
       materialQe,
       materialDe,
       materialEffective,
+      subtotalGrid: materialGrid + nonMaterialGrid,
+      subtotalEffective: materialEffective + nonMaterialEffective,
+      additionalTotal,
+      additionalCount: additionalItems.length,
       labourGrid,
       labourQe,
       labourDe,
       labourEffective,
-      grandGrid: materialGrid + nonMaterialGrid + labourGrid,
-      grandQe: materialQe + nonMaterialQe + labourQe,
-      grandDe: materialDe + nonMaterialDe + labourDe,
-      grandEffective: materialEffective + nonMaterialEffective + labourEffective
+      grandGrid: materialGrid + nonMaterialGrid + labourGrid + additionalTotal,
+      grandQe: materialQe + nonMaterialQe + labourQe + additionalTotal,
+      grandDe: materialDe + nonMaterialDe + labourDe + additionalTotal,
+      grandEffective: materialEffective + nonMaterialEffective + labourEffective + additionalTotal
     };
   }
 
@@ -1694,6 +1865,10 @@
     if (Array.isArray(item.boqOptions) && item.boqOptions.length && !response.boqCode) {
       response.boqCode = item.boqOptions[0].code;
     }
+    if (item.boqBpSuppliedRule && !response.boqBpSupplied) {
+      response.boqBpSupplied = "No";
+    }
+    const bpDisabled = Boolean(item.boqBpSuppliedRule && response.boqBpSupplied !== "Yes");
     const spec = getBoqEffectiveItem(item, response);
     if (item.boqAutoLabour) {
       return `
@@ -1704,23 +1879,26 @@
               <h4>${escapeHtml(item.item)}</h4>
             </div>
             <div class="boq-meta-pills">
-              <span class="boq-code-badge">${escapeHtml(spec.code)}</span>
+              ${spec.code ? `<span class="boq-code-badge">${escapeHtml(spec.code)}</span>` : ""}
               <span class="tag pdf-ready-tag">Auto Calculated (18% of S.No 4–57)</span>
             </div>
           </div>
         </article>
       `;
     }
+    const qtyLabel = submission.templateId === "tpl-grid-boq" ? "Qty by Grid Partner" : "Qty by Partner";
+    const qtyPlaceholder = bpDisabled ? "Select BP Supplied first" : (item.boqFixQty ? `Fix: ${item.boqFixQty}` : "0");
     return `
-      <article class="boq-item" data-section-id="${escapeAttr(section.id)}" data-item-id="${escapeAttr(item.id)}">
+      <article class="boq-item${bpDisabled ? " boq-item-bp-off" : ""}" data-section-id="${escapeAttr(section.id)}" data-item-id="${escapeAttr(item.id)}">
         <div class="boq-item-header">
           <div class="boq-item-title-group">
             <span class="checkpoint-id">${escapeHtml(item.id)}</span>
             <h4 data-boq-desc>${escapeHtml(spec.description)}</h4>
           </div>
           <div class="boq-meta-pills">
-            <span class="boq-code-badge" data-boq-code-badge>${escapeHtml(spec.code)}</span>
+            ${spec.code ? `<span class="boq-code-badge" data-boq-code-badge>${escapeHtml(spec.code)}</span>` : `<span class="boq-code-badge" data-boq-code-badge hidden></span>`}
             <span class="tag" data-boq-uom>UOM: ${escapeHtml(spec.uom)}</span>
+            ${item.boqFixQty ? `<span class="tag">Fix Qty: ${escapeHtml(item.boqFixQty)}</span>` : ""}
             <span class="tag">Validate: ${escapeHtml(item.boqValidateBy || "-")}</span>
           </div>
         </div>
@@ -1733,10 +1911,21 @@
             </select>
           </div>
         ` : ""}
+        ${item.boqBpSuppliedRule ? `
+          <div class="boq-bp-rule-box">
+            <label class="boq-field">
+              <span>BP Supplied?</span>
+              <select data-boq-field="boqBpSupplied" aria-label="BP Supplied">
+                <option value="No" ${response.boqBpSupplied !== "Yes" ? "selected" : ""}>No (Not Supplied by BP)</option>
+                <option value="Yes" ${response.boqBpSupplied === "Yes" ? "selected" : ""}>Yes (BP Supplied)</option>
+              </select>
+            </label>
+          </div>
+        ` : ""}
         <div class="boq-qty-grid">
           <label class="boq-field">
-            <span>Qty by Grid Partner</span>
-            <input type="number" min="0" step="any" inputmode="decimal" data-boq-field="boqQtyGrid" value="${escapeAttr(response.boqQtyGrid ?? "")}" placeholder="0" />
+            <span>${qtyLabel}</span>
+            <input type="number" min="0" step="any" inputmode="decimal" data-boq-field="boqQtyGrid" value="${escapeAttr(bpDisabled ? "" : (response.boqQtyGrid ?? ""))}" placeholder="${escapeAttr(qtyPlaceholder)}" ${bpDisabled ? "disabled" : ""} />
           </label>
           <label class="boq-field">
             <span>Remarks (optional)</span>
@@ -1763,14 +1952,22 @@
       const descEl = row.querySelector("[data-boq-desc]");
       const codeEl = row.querySelector("[data-boq-code-badge]");
       const uomEl = row.querySelector("[data-boq-uom]");
-      const priceEl = row.querySelector("[data-boq-price]");
-      const amtEl = row.querySelector("[data-boq-amount]");
       if (descEl) descEl.textContent = spec.description;
-      if (codeEl) codeEl.textContent = spec.code;
+      if (codeEl) {
+        codeEl.textContent = spec.code;
+        codeEl.hidden = !spec.code;
+      }
       if (uomEl) uomEl.textContent = `UOM: ${spec.uom}`;
-      if (priceEl) priceEl.textContent = `Price: ${formatBoqMoney(spec.unitPrice)}`;
-      const qtyGrid = parseBoqNumber(response.boqQtyGrid);
-      if (amtEl) amtEl.textContent = formatBoqMoney(qtyGrid * spec.unitPrice);
+      if (item.boqBpSuppliedRule) {
+        const disabled = response.boqBpSupplied !== "Yes";
+        row.classList.toggle("boq-item-bp-off", disabled);
+        const qtyInput = row.querySelector('[data-boq-field="boqQtyGrid"]');
+        if (qtyInput) {
+          qtyInput.disabled = disabled;
+          qtyInput.placeholder = disabled ? "Select BP Supplied first" : (item.boqFixQty ? `Fix: ${item.boqFixQty}` : "0");
+          if (disabled) qtyInput.value = "";
+        }
+      }
     });
     renderAuditSummary(submission);
     renderSidebar();
@@ -2033,10 +2230,95 @@
         const response = getItemResponse(submission, row.dataset.itemId);
         markSubmissionDraft(submission);
         response[input.dataset.boqField] = input.value;
+        if (input.dataset.boqField === "boqBpSupplied" && input.value !== "Yes") {
+          response.boqQtyGrid = "";
+        }
         persistActiveSubmission(false);
         updateBoqLiveUi(submission);
       });
     });
+
+    const addSection = els.checklistSections.querySelector("[data-boq-additional-section]");
+    if (addSection) {
+      const catSelect = addSection.querySelector("[data-boq-add-category]");
+      const itemSelect = addSection.querySelector("[data-boq-add-item]");
+      const addBtn = addSection.querySelector("[data-boq-add-btn]");
+      const listEl = addSection.querySelector("[data-boq-additional-list]");
+      const countEl = addSection.querySelector("[data-boq-add-count]");
+
+      const bindAdditionalRowEvents = () => {
+        listEl?.querySelectorAll("[data-boq-add-field]").forEach((fieldInput) => {
+          fieldInput.addEventListener("input", () => {
+            const row = fieldInput.closest("[data-boq-add-uid]");
+            const entry = getBoqAdditionalItems(submission).find((it) => it.uid === row?.dataset.boqAddUid);
+            if (!entry) return;
+            markSubmissionDraft(submission);
+            entry[fieldInput.dataset.boqAddField] = fieldInput.value;
+            persistActiveSubmission(false);
+            renderAuditSummary(submission);
+            renderSidebar();
+          });
+        });
+        listEl?.querySelectorAll("[data-boq-add-remove]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const uidToRemove = btn.dataset.boqAddRemove;
+            submission.boqAdditionalItems = getBoqAdditionalItems(submission).filter((it) => it.uid !== uidToRemove);
+            markSubmissionDraft(submission);
+            persistActiveSubmission(false);
+            refreshAdditionalList();
+          });
+        });
+      };
+
+      const refreshAdditionalList = () => {
+        const added = getBoqAdditionalItems(submission);
+        if (countEl) countEl.textContent = `${added.length} added`;
+        if (listEl) {
+          listEl.innerHTML = added.length
+            ? added.map((entry, idx) => renderFatAdditionalItemRow(entry, idx)).join("")
+            : `<p class="boq-empty-note">No additional line items added yet.</p>`;
+          bindAdditionalRowEvents();
+        }
+        renderAuditSummary(submission);
+        renderSidebar();
+      };
+
+      catSelect?.addEventListener("change", () => {
+        if (itemSelect) itemSelect.innerHTML = buildAdditionalItemOptionsHtml(catSelect.value);
+      });
+
+      addBtn?.addEventListener("click", () => {
+        const cat = catSelect?.value || "existing";
+        const selectedKey = itemSelect?.value || "";
+        if (!selectedKey) {
+          toast("Select a line item first, then click Add Item.");
+          itemSelect?.focus();
+          return;
+        }
+        const catalogList = window.BOQ_ADDITIONAL_CATALOG?.[cat] || [];
+        const found = catalogList.find((it) => it.key === selectedKey);
+        if (!found) return;
+        const added = getBoqAdditionalItems(submission);
+        added.push({
+          uid: uid("boqadd"),
+          category: found.category,
+          code: found.code || "",
+          description: found.description,
+          uom: found.uom || "Each",
+          unitPrice: Number(found.unitPrice) || 0,
+          hasPrice: found.hasPrice !== false,
+          validateBy: found.validateBy || "DE",
+          qty: "",
+          remarks: ""
+        });
+        markSubmissionDraft(submission);
+        persistActiveSubmission(false);
+        if (itemSelect) itemSelect.value = "";
+        refreshAdditionalList();
+      });
+
+      bindAdditionalRowEvents();
+    }
 
     els.checklistSections.querySelectorAll("[data-response-field]").forEach((input) => {
       input.addEventListener(input.tagName === "SELECT" ? "change" : "input", () => {
@@ -4165,6 +4447,8 @@
         boqValidateBy: item.boqValidateBy || "",
         boqOptionsNote: item.boqOptionsNote || "",
         boqOptions: Array.isArray(item.boqOptions) ? item.boqOptions.map((opt) => ({ ...opt })) : [],
+        boqFixQty: item.boqFixQty || "",
+        boqBpSuppliedRule: Boolean(item.boqBpSuppliedRule),
         boqAutoLabour: Boolean(item.boqAutoLabour),
         boqLabourRate: Number(item.boqLabourRate) || 0,
         boqIncludeInLabour: Boolean(item.boqIncludeInLabour)
@@ -4180,6 +4464,8 @@
         title: requirement.title || `Photo Point ${index + 1}`,
         requirement: requirement.requirement || "",
         descriptionLabel: requirement.descriptionLabel || "",
+        boqDesign: Boolean(requirement.boqDesign),
+        boqSignature: Boolean(requirement.boqSignature),
         limit
       };
     });
@@ -4387,7 +4673,13 @@
         }
         if (template.boqMode) {
           const totals = getBoqTotals(submission);
-          const boqRows = section.items.map((item) => {
+          const rfaiExcluded = template.boqFatMode
+            ? getRfaiFilledItemsForIndusId(submission).excludedIds
+            : new Set();
+          const printableItems = rfaiExcluded.size
+            ? section.items.filter((item) => !rfaiExcluded.has(String(item.id)))
+            : section.items;
+          const boqRows = printableItems.map((item) => {
             const response = getItemResponse(submission, item.id);
             const spec = getBoqEffectiveItem(item, response);
             if (item.boqAutoLabour) {
@@ -4403,13 +4695,15 @@
                 </tr>
               `;
             }
-            const hasGrid = String(response.boqQtyGrid ?? "").trim() !== "";
+            const bpBlocked = Boolean(item.boqBpSuppliedRule && response.boqBpSupplied !== "Yes");
+            const hasGrid = !bpBlocked && String(response.boqQtyGrid ?? "").trim() !== "";
             const qtyGrid = hasGrid ? parseBoqNumber(response.boqQtyGrid) : 0;
             const amt = qtyGrid * spec.unitPrice;
+            const bpNote = item.boqBpSuppliedRule ? `<br /><em>BP Supplied: ${response.boqBpSupplied === "Yes" ? "Yes" : "No"}</em>` : "";
             return `
               <tr>
                 <td>${escapeHtml(item.id)}</td>
-                <td><strong>${escapeHtml(spec.code)}</strong><br />${escapeHtml(spec.description)}${response.remarks ? `<br /><em>${escapeHtml(response.remarks)}</em>` : ""}</td>
+                <td>${spec.code ? `<strong>${escapeHtml(spec.code)}</strong><br />` : ""}${escapeHtml(spec.description)}${bpNote}${response.remarks ? `<br /><em>${escapeHtml(response.remarks)}</em>` : ""}</td>
                 <td>${escapeHtml(spec.uom)}</td>
                 <td class="print-boq-num">${escapeHtml(formatBoqMoney(spec.unitPrice))}</td>
                 <td>${escapeHtml(item.boqValidateBy || "-")}</td>
@@ -4418,6 +4712,47 @@
               </tr>
             `;
           }).join("");
+          const additionalItems = template.boqFatMode ? getBoqAdditionalItems(submission) : [];
+          const additionalHtml = additionalItems.length ? `
+            <h3 class="print-boq-subhead">Additional Line Items</h3>
+            <table class="print-table print-boq-table">
+              <thead>
+                <tr>
+                  <th>S.No</th>
+                  <th>Category &amp; Description</th>
+                  <th>UOM</th>
+                  <th>Unit Price</th>
+                  <th>Validate</th>
+                  <th>Qty</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${additionalItems.map((entry, idx) => {
+                  const catLabel = BOQ_ADDITIONAL_LABELS[entry.category] || "Additional";
+                  const hasQty = String(entry.qty ?? "").trim() !== "";
+                  const qty = hasQty ? parseBoqNumber(entry.qty) : 0;
+                  const hasPrice = entry.hasPrice !== false && Number(entry.unitPrice) > 0;
+                  const amt = hasPrice ? qty * Number(entry.unitPrice) : 0;
+                  return `
+                    <tr>
+                      <td>A${idx + 1}</td>
+                      <td><strong>[${escapeHtml(catLabel)}]</strong> ${entry.code ? `<strong>${escapeHtml(entry.code)}</strong><br />` : "<br />"}${escapeHtml(entry.description)}${entry.remarks ? `<br /><em>${escapeHtml(entry.remarks)}</em>` : ""}</td>
+                      <td>${escapeHtml(entry.uom || "Each")}</td>
+                      <td class="print-boq-num">${escapeHtml(hasPrice ? formatBoqMoney(entry.unitPrice) : "TBD")}</td>
+                      <td>${escapeHtml(entry.validateBy || "DE")}</td>
+                      <td class="print-boq-num">${escapeHtml(hasQty ? entry.qty : "-")}</td>
+                      <td class="print-boq-num">${escapeHtml(hasPrice ? (amt ? formatBoqMoney(amt) : "-") : "TBD")}</td>
+                    </tr>
+                  `;
+                }).join("")}
+                <tr class="print-boq-total-row">
+                  <td colspan="6"><strong>Additional Line Items Subtotal</strong></td>
+                  <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.additionalTotal))}</td>
+                </tr>
+              </tbody>
+            </table>
+          ` : "";
           return `
             <section class="print-section">
               <h2>${escapeHtml(section.title)}</h2>
@@ -4429,22 +4764,31 @@
                     <th>UOM</th>
                     <th>Unit Price</th>
                     <th>Validate</th>
-                    <th>Qty (Grid)</th>
+                    <th>${template.id === "tpl-grid-boq" ? "Qty (Grid)" : "Qty"}</th>
                     <th>Amount</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${boqRows}
-                  <tr class="print-boq-total-row">
-                    <td colspan="6"><strong>Material Cost Subtotal (S.No 4–57)</strong></td>
-                    <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.materialGrid))}</td>
-                  </tr>
-                  <tr class="print-boq-grand-row">
-                    <td colspan="6"><strong>Grand Total (incl. 18% Installation Labour)</strong></td>
-                    <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.grandGrid))}</td>
-                  </tr>
+                  ${boqRows || `<tr><td colspan="7">All standard items were filled under RFAI BOQ.</td></tr>`}
+                  ${totals.hasAutoLabour ? `
+                    <tr class="print-boq-total-row">
+                      <td colspan="6"><strong>Material Cost Subtotal (S.No 4–57)</strong></td>
+                      <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.materialGrid))}</td>
+                    </tr>
+                    <tr class="print-boq-grand-row">
+                      <td colspan="6"><strong>Grand Total (incl. 18% Installation Labour)</strong></td>
+                      <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.grandGrid))}</td>
+                    </tr>
+                  ` : `
+                    <tr class="print-boq-grand-row">
+                      <td colspan="6"><strong>${template.boqFatMode && additionalItems.length ? "Standard BOQ Subtotal" : "Total BOQ Amount (UGX)"}</strong></td>
+                      <td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.subtotalGrid))}</td>
+                    </tr>
+                  `}
                 </tbody>
               </table>
+              ${additionalHtml}
+              ${template.boqFatMode && additionalItems.length ? `<table class="print-table print-boq-table" style="margin-top:6px;"><tbody><tr class="print-boq-grand-row"><td colspan="6"><strong>FAT BOQ Grand Total (incl. Priced Additional Items)</strong></td><td class="print-boq-num">${escapeHtml(formatBoqMoney(totals.grandGrid))}</td></tr></tbody></table>` : ""}
             </section>
           `;
         }
@@ -4530,7 +4874,7 @@
       ? await Promise.all(
           template.photoRequirements.map(async (requirement) => {
             const evidence = getPhotoEvidence(submission, requirement.id);
-            if (template.boqMode && requirement.id === "boq-site-grid-design") {
+            if (template.boqMode && (requirement.id === "boq-site-grid-design" || requirement.boqDesign)) {
               const firstPhoto = (evidence.photos || [])[0];
               const src = firstPhoto ? await resolvePhotoSrc(firstPhoto) : "";
               return `
@@ -4636,13 +4980,20 @@
               ["Photos", stats.photos]
             ]
         : template.boqMode
-          ? [
-              ["Lines Filled", `${stats.ok}/${stats.total}`],
-              ["Material (18% Base)", formatBoqMoney(stats.boqTotals.materialEffective)],
-              ["Installation Labour (18%)", formatBoqMoney(stats.boqTotals.labourEffective)],
-              ["Grand Total", formatBoqMoney(stats.boqTotals.grandEffective)],
-              ["Uploads", stats.photos]
-            ]
+          ? (stats.boqTotals.hasAutoLabour
+              ? [
+                  ["Lines Filled", `${stats.ok}/${stats.total}`],
+                  ["Material (18% Base)", formatBoqMoney(stats.boqTotals.materialEffective)],
+                  ["Installation Labour (18%)", formatBoqMoney(stats.boqTotals.labourEffective)],
+                  ["Grand Total", formatBoqMoney(stats.boqTotals.grandEffective)],
+                  ["Uploads", stats.photos]
+                ]
+              : [
+                  ["Lines Filled", `${stats.ok}/${stats.total}`],
+                  ...(stats.boqTotals.additionalCount ? [["Additional Items", stats.boqTotals.additionalCount]] : []),
+                  ["Total Amount (UGX)", formatBoqMoney(stats.boqTotals.grandEffective)],
+                  ["Uploads", stats.photos]
+                ])
         : (template.id === "tpl-rfai-snags-checklist" || template.snagListMode)
           ? [
               ["Snags Identified", stats.total],
